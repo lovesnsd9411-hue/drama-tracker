@@ -1,12 +1,14 @@
 // LAB NOTE：把作品的「筆記／心得」整理成 2～4 則原文摘錄（Supabase Edge Function）
 //
-// 為什麼放在後端：Anthropic API Key 不能出現在前端（index.html 是公開的）。
+// 為什麼放在後端：API Key 不能出現在前端（index.html 是公開的）。
 // 前端只會呼叫這個函式，Key 只存在 Supabase 的 secrets 裡。
 //
 // 部署（只需做一次）：
 //   supabase functions deploy lab-note
-//   supabase secrets set ANTHROPIC_API_KEY=sk-ant-xxxxx
-//   （可選）supabase secrets set LAB_NOTE_MODEL=claude-sonnet-5-5
+//   supabase secrets set GEMINI_API_KEY=你的免費金鑰（https://aistudio.google.com/apikey）
+//   （可選）supabase secrets set GEMINI_MODEL=gemini-2.5-flash
+//
+// 沒部署也沒關係：前端會自動改用「本機規則摘錄」（完全免費、不需任何設定）。
 //
 // 安全：只有「已登入」的使用者可以呼叫（匿名／訪客的 anon key 會被擋下），避免有人拿你的額度。
 // 防斷章取義：模型回傳的每一則都會在這裡驗證——對應原文必須真的出現在心得裡，
@@ -37,22 +39,24 @@ const SYSTEM = `你是「原文摘錄整理員」，不是影評寫手。使用�
 6. 挑「最能代表這份心得」的重要觀察；盡量不同類別，不要重複同一句。
 7. 只輸出 JSON，不要任何其他文字：{"items":[{"category":"演技","source":"…","excerpt":"…"}]}`;
 
-async function askClaude(userContent: string): Promise<string> {
-  const key = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!key) throw new Error("伺服器尚未設定 ANTHROPIC_API_KEY");
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+// 使用 Google Gemini 的免費額度（在 Google AI Studio 申請金鑰，不需要信用卡）。
+async function askModel(userContent: string): Promise<string> {
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) throw new Error("伺服器尚未設定 GEMINI_API_KEY");
+  const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
-    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    headers: { "x-goog-api-key": key, "content-type": "application/json" },
     body: JSON.stringify({
-      model: Deno.env.get("LAB_NOTE_MODEL") ?? "claude-sonnet-5-5",
-      max_tokens: 1500,
-      system: SYSTEM,
-      messages: [{ role: "user", content: userContent }],
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: "user", parts: [{ text: userContent }] }],
+      generationConfig: { temperature: 0.2, responseMimeType: "application/json", maxOutputTokens: 2000 },
     }),
   });
+  if (r.status === 429) throw new Error("AI 免費額度暫時用完（每分鐘／每日上限），請稍後再試");
   if (!r.ok) throw new Error("AI 服務暫時無法使用（" + r.status + "）");
   const j = await r.json();
-  return (j.content ?? []).map((c: { text?: string }) => c.text ?? "").join("");
+  return (j.candidates?.[0]?.content?.parts ?? []).map((c: { text?: string }) => c.text ?? "").join("");
 }
 
 function parseItems(text: string): Array<{ category: string; source: string; excerpt: string }> {
@@ -105,8 +109,8 @@ Deno.serve(async (req) => {
       ask += "請挑 2～4 則重要觀察（心得很短時可以只有 1～2 則）。";
     }
 
-    let items = validate(parseItems(await askClaude(ask)), note);
-    if (!items.length) items = validate(parseItems(await askClaude(ask)), note); // 驗證沒過，重試一次
+    let items = validate(parseItems(await askModel(ask)), note);
+    if (!items.length) items = validate(parseItems(await askModel(ask)), note); // 驗證沒過，重試一次
     items = items.slice(0, one ? 1 : 4);
     if (!items.length) return json({ error: "AI 整理結果沒有通過原文比對，請再按一次重新生成" }, 422);
     return json({ items });

@@ -5411,7 +5411,7 @@ function openLabNote(){
   if(!d||isReadOnly) return;
   if(!(d.note||'').trim()){alert('這部劇沒有筆記／心得，無法生成觀察紀錄');return}
   const saved=d.labNote&&d.labNote.items&&d.labNote.items.length?d.labNote:null;
-  labDraft={id:d.id,items:saved?saved.items.map(x=>({cat:x.cat,excerpt:x.excerpt,source:x.source||''})):[],loading:false,error:'',stale:!!(saved&&saved.noteHash!==labHash(d.note))};
+  labDraft={id:d.id,items:saved?saved.items.map(x=>({cat:x.cat,excerpt:x.excerpt,source:x.source||''})):[],loading:false,error:'',notice:'',aiDown:false,stale:!!(saved&&saved.noteHash!==labHash(d.note))};
   document.getElementById('lab-note-orig').textContent=d.note;
   openModal('lab-note-modal');
   renderLabEditor();
@@ -5426,6 +5426,7 @@ function renderLabEditor(){
   if(L.loading){st.style.display='';st.style.color='#888';st.textContent='AI 正在從你的心得挑選重點…'}
   else if(L.error){st.style.display='';st.style.color='#B91C1C';st.textContent=L.error}
   else if(L.stale){st.style.display='';st.style.color='#B45309';st.textContent='原始心得在上次整理後有修改過，建議按「全部重新生成」。'}
+  else if(L.notice){st.style.display='';st.style.color='#888';st.textContent=L.notice}
   else st.style.display='none';
   box.innerHTML=L.items.map((it,i)=>`
     <div class="lab-item" style="border:1px solid #E5E5F0;border-radius:12px;padding:.75rem;margin-bottom:.6rem">
@@ -5444,14 +5445,72 @@ function labSetText(i,v){if(labDraft&&labDraft.items[i]) labDraft.items[i].excer
 function labRemove(i){if(!labDraft) return;labDraft.items.splice(i,1);renderLabEditor()}
 function labAddManual(){if(!labDraft) return;labDraft.items.push({cat:'整體感想',excerpt:'',source:''});renderLabEditor()}
 
+// ---- 免費備援：本機規則摘錄（不用 AI、不用金鑰、不連網）----
+// 把心得切成句子，依關鍵字判斷分類，每類挑最相關的一句「整句原文」。完全不改寫，所以不會斷章取義。
+const LAB_KW={
+  '演技':['演技','演員','演得','飾演','表演','哭戲','眼神','詮釋','神演','台詞功力','爆發力'],
+  '劇本':['劇本','編劇','台詞','伏筆','邏輯','設定','爛尾','鋪陳','寫得','節奏'],
+  '角色':['角色','男主','女主','男二','女二','反派','人設','配角','主角','CP','cp','黑化','性格'],
+  '導演':['導演','運鏡','畫面','配樂','剪輯','攝影','色調','美術','鏡頭','拍得','OST','ost'],
+  '劇情':['劇情','故事','結局','轉折','反轉','懸疑','伏筆','前半','後半','中段','集數','開頭'],
+  '整體感想':['推','好看','難看','值得','整體','總之','看完','喜歡','失望','感動','雷','爛','神作','爆哭','治癒','可惜','評價']
+};
+function labSplitSentences(note){
+  const out=[];
+  String(note).split(/\n+/).forEach(par=>{
+    (par.match(/[^。！？!?；;]+[。！？!?；;]*/g)||[]).forEach(x=>{const t=x.trim();if(t.length>=4) out.push(t)});
+  });
+  return out;
+}
+function labLocalExtract(note,opt){
+  opt=opt||{};
+  const sents=labSplitSentences(note);
+  if(!sents.length) return [];
+  const flat=s=>s.replace(/\s+/g,'');
+  const used=(opt.exclude||[]).map(flat).filter(Boolean);
+  const cands=sents.filter(s=>{const f=flat(s);return !used.some(u=>u.includes(f)||f.includes(u))});
+  const score=(s,c)=>LAB_KW[c].reduce((n,k)=>n+(s.includes(k)?1:0),0);
+  const mk=(c,s)=>({category:c,source:s,excerpt:s});
+  if(opt.mode==='one'){
+    const cats=opt.category?[opt.category,...LAB_CATS.filter(c=>c!==opt.category)]:LAB_CATS;
+    for(const c of cats){
+      const best=cands.map(s=>({s,n:score(s,c)})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n||b.s.length-a.s.length)[0];
+      if(best) return [mk(c,best.s)];
+    }
+    const longest=cands.slice().sort((a,b)=>b.length-a.length)[0];
+    return longest?[mk(opt.category||'整體感想',longest)]:[];
+  }
+  const scored=[];
+  LAB_CATS.forEach(c=>cands.forEach(s=>{const n=score(s,c);if(n>0) scored.push({c,s,n})}));
+  scored.sort((a,b)=>b.n-a.n||b.s.length-a.s.length);
+  const picks=[],takenS=new Set(),takenC=new Set();
+  scored.forEach(x=>{
+    if(picks.length>=4||takenC.has(x.c)||takenS.has(x.s)) return;
+    picks.push(mk(x.c,x.s));takenS.add(x.s);takenC.add(x.c);
+  });
+  if(picks.length<2){   // 關鍵字抓不到時，補最長的句子當「整體感想」
+    cands.filter(s=>!takenS.has(s)).sort((a,b)=>b.length-a.length).slice(0,2-picks.length).forEach(s=>{picks.push(mk('整體感想',s));takenS.add(s)});
+  }
+  return picks.sort((a,b)=>sents.indexOf(a.source)-sents.indexOf(b.source));   // 依原文出現順序排列
+}
+
+// 先試 AI（Edge Function）；沒部署／額度用完／離線就自動改用本機規則摘錄，使用者不用做任何事
+async function labFetchItems(L,d,payload){
+  if(!L.aiDown){
+    try{const res=await callLabNoteApi(payload);L.notice='';return res.items}
+    catch(e){L.aiDown=true;L.notice='目前使用「本機規則摘錄」（AI 未啟用：'+(e.message||'失敗')+'）。摘錄仍是你的原文，可自行編輯。'}
+  }
+  return labLocalExtract(d.note,payload);
+}
+
 async function labGenerateAll(){
   const L=labDraft;if(!L) return;
   const d=db.find(x=>String(x.id)===String(L.id));if(!d) return;
   L.loading=true;L.error='';L.stale=false;renderLabEditor();
   try{
-    const res=await callLabNoteApi({mode:'all',name:d.name,note:d.note});
+    const items=await labFetchItems(L,d,{mode:'all',name:d.name,note:d.note});
     if(labDraft!==L) return;
-    L.items=labItemsFromApi(res.items);
+    L.items=labItemsFromApi(items);
   }catch(e){L.error=e.message||'AI 整理失敗'}
   L.loading=false;renderLabEditor();
 }
@@ -5462,9 +5521,9 @@ async function labRegenOne(i){
   const it=L.items[i];
   it.busy=true;L.error='';renderLabEditor();
   try{
-    const res=await callLabNoteApi({mode:'one',name:d.name,note:d.note,category:it.cat,exclude:L.items.filter((_,j)=>j!==i).map(x=>x.source||x.excerpt)});
+    const items=await labFetchItems(L,d,{mode:'one',name:d.name,note:d.note,category:it.cat,exclude:L.items.map(x=>x.source||x.excerpt)});
     if(labDraft!==L) return;
-    const n=labItemsFromApi(res.items)[0];
+    const n=labItemsFromApi(items)[0];
     if(n) L.items[i]=n; else it.busy=false;
   }catch(e){L.error=e.message||'AI 整理失敗';it.busy=false}
   renderLabEditor();
@@ -7332,7 +7391,7 @@ async function deleteMusicalActorRow(id){
 <div class="modal-bg" id="lab-note-modal" style="z-index:1600;background:rgba(0,0,0,.6)">
   <div class="modal" style="width:min(560px,95vw)">
     <div class="modal-title" style="margin-bottom:.35rem">LAB NOTE｜AI 整理心得</div>
-    <div style="font-size:12.5px;color:#888;line-height:1.6;margin-bottom:.75rem">AI 只會從你的心得裡「原文摘錄」重點，不會改寫或加入新觀點。可以編輯、刪除、重新生成，確認後才會匯出圖片；原始心得不會被修改。</div>
+    <div style="font-size:12.5px;color:#888;line-height:1.6;margin-bottom:.75rem">重點會從你的心得裡「原文摘錄」（AI 或內建規則），不會改寫或加入新觀點。可以編輯、刪除、重新生成，確認後才會匯出圖片；原始心得不會被修改。</div>
     <div id="lab-note-status" style="display:none;font-size:13px;font-weight:600;margin-bottom:.6rem"></div>
     <div id="lab-note-items"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:.4rem 0 .6rem">
