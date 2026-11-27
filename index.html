@@ -16,7 +16,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Nunito','Hiragino Maru Gothic Pro','Hiragino Sans','PingFang TC','Microsoft JhengHei',sans-serif;background:#F0F0F6;color:#1A1A2E;min-height:100vh}
+@font-face{font-family:'jf-openhuninn';src:url('./fonts/jf-openhuninn-2.1.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+body{font-family:'jf-openhuninn','Nunito','Hiragino Maru Gothic Pro','Hiragino Sans','PingFang TC','Microsoft JhengHei',sans-serif;background:#F0F0F6;color:#1A1A2E;min-height:100vh}
 input,select,textarea,button{font-family:inherit}
 
 .app{padding:1.5rem 1rem;max-width:960px;margin:0 auto}
@@ -503,10 +504,11 @@ textarea{height:80px;resize:vertical}
 .b-ongoing{background:#E6F1FB;color:#185FA5}
 .b-dropped{background:#FEF0F0;color:#B91C1C}
 /* 毒性判定檢驗章（首頁取代原本的分數顯示） */
-.tox-stamp{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;line-height:1.4;padding:2px 8px;border:1.5px solid currentColor;border-radius:4px;background:rgba(246,241,231,.95);transform:rotate(-3deg);white-space:nowrap;font-family:'Noto Serif TC','Songti TC',serif}
+.tox-stamp{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;line-height:1.4;padding:2px 8px;border:1.5px solid currentColor;border-radius:4px;background:rgba(246,241,231,.95);transform:rotate(-3deg);white-space:nowrap}
 .tox-safe{color:#4d6b2f}
 .tox-watch{color:#8a5d0a;border-style:dashed}
 .tox-low{color:#b5532f}
+.tox-dropped{color:#c62828;width:26px;height:26px;padding:0;border-width:2px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:15px;letter-spacing:0;line-height:1;transform:rotate(-8deg);box-shadow:inset 0 0 0 1px rgba(246,241,231,.95),inset 0 0 0 2px rgba(198,40,40,.55)}
 .tox-toxic{color:#7a1f1f;box-shadow:inset 0 0 0 1px rgba(246,241,231,.95),inset 0 0 0 2.5px currentColor}
 .ppill{font-size:12px;padding:5px 12px;background:#F5F5FA;border-radius:20px;color:#555;border:.5px solid #E5E5F0;cursor:pointer;display:inline-block;margin:2px;font-weight:600;transition:all .12s}
 .ppill:hover{background:#EEEDFE;color:#3C3489;border-color:#AFA9EC}
@@ -4954,7 +4956,7 @@ function openDetail(id){
 // RATINGS 只有 5.0/4.8/4.5/4.2/4.0/3.8/3.5/3.0…這些固定級距，所以門檻剛好不會有空隙。
 function toxicityOf(d){
   if(!d||d.category==='musical') return null;
-  if(d.status==='dropped') return {key:'dropped',label:'棄劇',icon:'',color:'#5e564b'};
+  if(d.status==='dropped') return {key:'dropped',label:'棄',icon:'',color:'#c62828'};
   const r=parseFloat(d.rating);
   if(!(r>0)) return null;
   if(r>=4.5) return {key:'safe',label:'無毒',icon:'🌱',color:'#4d6b2f'};
@@ -4962,10 +4964,11 @@ function toxicityOf(d){
   if(r>=3.5) return {key:'low',label:'有毒但不多',icon:'☠️',color:'#b5532f'};
   return {key:'toxic',label:'劇毒',icon:'💀',color:'#7a1f1f'};
 }
-// 首頁用的檢驗章。棄劇不蓋章——旁邊本來就有「棄劇」狀態標籤，不重複顯示。
+// 首頁用的檢驗章。棄劇蓋紅色圓形的「棄」。
 function toxStampHtml(d){
   const t=toxicityOf(d);
-  if(!t||t.key==='dropped') return '';
+  if(!t) return '';
+  if(t.key==='dropped') return '<span class="tox-stamp tox-dropped" title="棄劇">棄</span>';
   return `<span class="tox-stamp tox-${t.key}" title="毒性判定">${t.icon} ${t.label}</span>`;
 }
 
@@ -4974,8 +4977,12 @@ function toxStampHtml(d){
 // 不含演員／導演／編劇的其他作品。海報直接用這部劇已存的海報。
 // 第 2 頁起是「LAB OBSERVATION｜觀察紀錄」：把 AI 整理、使用者確認過的心得摘錄排成紀錄本頁面。
 let sharePages=[],shareCardIdx=0,shareCardDramaId=null,shareCardBaseName='';
-const SHARE_SANS="'Noto Sans TC','PingFang TC','Microsoft JhengHei','Apple SD Gothic Neo','Malgun Gothic','Noto Sans CJK TC',sans-serif";
-const SHARE_SERIF="'Noto Serif TC','Songti TC','PMingLiU','Noto Serif CJK TC',serif";
+// 全站字體：粉圓體（jf-openhuninn，沒有韓文字，韓文會自動退回系統字體）
+const SHARE_SANS="'jf-openhuninn','Apple SD Gothic Neo','Malgun Gothic','Noto Sans CJK KR','PingFang TC','Microsoft JhengHei',sans-serif";
+// 畫布要等字體真的載入完才畫，否則會悄悄退回預設字體
+async function ensureShareFont(){
+  try{await Promise.all([document.fonts.load("400 20px 'jf-openhuninn'"),document.fonts.load("700 20px 'jf-openhuninn'")])}catch(e){}
+}
 const LAB_CATS=['演技','劇本','角色','導演','劇情','整體感想'];
 
 function shareCardData(d){
@@ -5033,9 +5040,9 @@ function shareRoundRect(ctx,x,y,w,h,r){
   ctx.closePath();
 }
 
-// 設計座標 720×900，放大 1.5 倍輸出成 1080×1350（4:5）
+// 設計座標 720×900，放大 1.5 倍輸出成 1080×1350（4:5）。邊距刻意縮小、剩下的空間平均分配給各區塊，避免留白過多。
 function drawShareCard(data,posterImg){
-  const S=1.5,W=720,H=900,PAD=44;
+  const S=1.5,W=720,H=900,PAD=28;
   const cv=document.createElement('canvas');
   cv.width=W*S;cv.height=H*S;
   const ctx=cv.getContext('2d');
@@ -5046,9 +5053,9 @@ function drawShareCard(data,posterImg){
   ctx.fillStyle='#f6f1e7';ctx.fillRect(0,0,W,H);
 
   // --- 海報（2:3） ---
-  const px=PAD,py=48,pw=300,ph=450;
+  const px=PAD,py=PAD,pw=330,ph=495;
   ctx.save();
-  shareRoundRect(ctx,px,py,pw,ph,6);ctx.clip();
+  shareRoundRect(ctx,px,py,pw,ph,8);ctx.clip();
   ctx.fillStyle='#e2d9c6';ctx.fillRect(px,py,pw,ph);
   if(posterImg){
     const sc=Math.max(pw/posterImg.width,ph/posterImg.height);
@@ -5057,93 +5064,104 @@ function drawShareCard(data,posterImg){
   }else{
     // 沒有海報：素色底＋劇名置中
     ctx.fillStyle='#6b6255';ctx.textAlign='center';
-    ctx.font=`700 30px ${SHARE_SERIF}`;
+    ctx.font=`700 32px ${SHARE_SANS}`;
     const nl=shareWrap(ctx,data.name,pw-48,4);
-    let y=py+ph/2-(nl.length*40)/2+30;
-    nl.forEach(l=>{ctx.fillText(l,px+pw/2,y);y+=40});
+    let y=py+ph/2-(nl.length*42)/2+30;
+    nl.forEach(l=>{ctx.fillText(l,px+pw/2,y);y+=42});
     if(data.orig){
-      ctx.font=`400 16px ${SHARE_SANS}`;
-      shareWrap(ctx,data.orig,pw-48,2).forEach(l=>{y+=4;ctx.fillText(l,px+pw/2,y+16);y+=22});
+      ctx.font=`400 17px ${SHARE_SANS}`;
+      shareWrap(ctx,data.orig,pw-48,2).forEach(l=>{y+=4;ctx.fillText(l,px+pw/2,y+16);y+=24});
     }
     ctx.textAlign='left';
   }
   ctx.restore();
 
-  // --- 右欄：毒性判定章 → 劇名/原文名 → 類型 ---
-  const rx=px+pw+36,rw=W-PAD-rx;
-  const cx=rx+4+90,cy=py+4+90;
+  // --- 右欄：判定章 → 劇名/原文名 → 類型 ---
+  const rx=px+pw+28,rw=W-PAD-rx;
+  const R=82,cx=rx+R+8,cy=py+R+8;
   const tox=data.tox;
   const col=tox?tox.color:MUTED;
   const label=tox?tox.label:'—';
   ctx.save();
   ctx.translate(cx,cy);ctx.rotate(-8*Math.PI/180);
-  ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=3;
+  ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=3.5;
   if(tox&&tox.key==='watch') ctx.setLineDash([9,6]);      // 待觀察：虛線圈，像「審核中」
-  ctx.beginPath();ctx.arc(0,0,88.5,0,Math.PI*2);ctx.stroke();
+  ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.stroke();
   ctx.setLineDash([]);
   if(tox&&tox.key==='toxic'){                              // 劇毒：雙圈
-    ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,80,0,Math.PI*2);ctx.stroke();
+    ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,R-8,0,Math.PI*2);ctx.stroke();
   }
   ctx.textAlign='center';
-  const fs=Math.min(52,Math.floor(150/Math.max(label.length,1)));
-  ctx.font=`700 ${fs}px ${SHARE_SERIF}`;
-  ctx.fillText(label,0,fs*0.34);
-  ctx.font=`400 14px ${SHARE_SANS}`;
-  ctx.fillText(tox&&tox.key==='dropped'?'觀看狀態':'毒 性 判 定',0,fs*0.34+34);
+  if(tox&&tox.key==='dropped'){                            // 棄劇：紅色圓章只寫一個「棄」
+    ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,R-8,0,Math.PI*2);ctx.stroke();
+    ctx.font=`700 104px ${SHARE_SANS}`;
+    ctx.fillText(label,0,36);
+  }else{
+    const fs=Math.min(54,Math.floor(140/Math.max(label.length,1)));
+    ctx.font=`700 ${fs}px ${SHARE_SANS}`;
+    ctx.fillText(label,0,fs*0.34);
+    ctx.font=`400 15px ${SHARE_SANS}`;
+    ctx.fillText('毒 性 判 定',0,fs*0.34+34);
+  }
   ctx.restore();
   ctx.textAlign='left';
 
-  let y=py+4+180+6+14;
+  let y=py+(R+8)*2+10;
   ctx.fillStyle=INK;
-  ctx.font=`700 40px ${SHARE_SERIF}`;
+  ctx.font=`700 38px ${SHARE_SANS}`;
   const tl=shareWrap(ctx,data.name,rw,3);
   y+=34;
-  tl.forEach(l=>{ctx.fillText(l,rx,y);y+=50});
-  y-=50;
+  tl.forEach(l=>{ctx.fillText(l,rx,y);y+=47});
+  y-=47;
   if(data.orig){
-    ctx.fillStyle=MUTED;ctx.font=`400 17px ${SHARE_SANS}`;
-    y+=12;
-    shareWrap(ctx,data.orig,rw,2).forEach(l=>{y+=24;ctx.fillText(l,rx,y)});
+    ctx.fillStyle=MUTED;ctx.font=`400 18px ${SHARE_SANS}`;
+    y+=10;
+    shareWrap(ctx,data.orig,rw,2).forEach(l=>{y+=26;ctx.fillText(l,rx,y)});
   }
   // 類型標籤（一列排不下就換行，超出海報底部就不畫）
-  ctx.font=`400 15px ${SHARE_SANS}`;
+  ctx.font=`400 16px ${SHARE_SANS}`;
   let gx=rx,gy=y+18;
-  const chipH=32;
+  const chipH=34;
   data.genres.slice(0,8).forEach(g=>{
     const w=Math.ceil(ctx.measureText(g).width)+28;
     if(gx+w>rx+rw){gx=rx;gy+=chipH+8}
     if(gy+chipH>py+ph) return;
-    ctx.fillStyle='#e9e1d0';shareRoundRect(ctx,gx,gy,w,chipH,8);ctx.fill();
-    ctx.fillStyle=INK;ctx.fillText(g,gx+14,gy+21);
+    ctx.fillStyle='#e9e1d0';shareRoundRect(ctx,gx,gy,w,chipH,9);ctx.fill();
+    ctx.fillStyle=INK;ctx.fillText(g,gx+14,gy+23);
     gx+=w+8;
   });
 
-  // --- 分隔線 ---
-  y=py+ph+30;
-  ctx.fillStyle='#d6ccb8';ctx.fillRect(PAD,y,W-PAD*2,1);
+  // --- 下半部：先量好高度，剩餘空間平均分給各區塊間距 ---
+  const rows=[['演員',data.actors.join('、'),3],['導演',data.directors.join('、'),2],['編劇',data.writers.join('、'),2]].filter(r=>r[1]);
+  ctx.font=`400 20px ${SHARE_SANS}`;
+  const rowLines=rows.map(r=>shareWrap(ctx,r[1],W-PAD*2-84,r[2]));
+  const LH=32,ROWGAP=16,GRID_H=50,BASE_GAP=26;
+  const divY=py+ph+22;
+  const bodyH=rowLines.reduce((s,l)=>s+l.length*LH+ROWGAP,0);
+  const units=2+Math.max(rows.length-1,0);
+  const baseEnd=divY+1+BASE_GAP+GRID_H+BASE_GAP+bodyH-ROWGAP;
+  const extra=Math.max(0,Math.min(34,(H-PAD-baseEnd)/units));
+  const gap=BASE_GAP+extra;
 
-  // --- 平台／播出日期／集數 ---
-  y+=31;
-  const colW=(W-PAD*2-48)/3;
+  ctx.fillStyle='#d6ccb8';ctx.fillRect(PAD,divY,W-PAD*2,1.5);
+  y=divY+1+gap;
+  const colW=(W-PAD*2-40)/3;
   [['播出平台',data.platform],['播出日期',data.air],['集數',data.episode]].forEach((it,i)=>{
-    const x=PAD+i*(colW+24);
-    ctx.fillStyle=MUTED;ctx.font=`400 14px ${SHARE_SANS}`;ctx.fillText(it[0],x,y+14);
-    ctx.fillStyle=INK;ctx.font=`500 20px ${SHARE_SANS}`;
+    const x=PAD+i*(colW+20);
+    ctx.fillStyle=MUTED;ctx.font=`400 15px ${SHARE_SANS}`;ctx.fillText(it[0],x,y+15);
+    ctx.fillStyle=INK;ctx.font=`400 23px ${SHARE_SANS}`;
     let v=it[1]||'—';
     while(v.length>1&&ctx.measureText(v).width>colW) v=v.slice(0,-1);
-    ctx.fillText(v,x,y+44);
+    ctx.fillText(v,x,y+46);
   });
-  y+=44+30;
+  y+=GRID_H+gap;
 
   // --- 演員 → 導演 → 編劇 ---
-  const rows=[['演員',data.actors.join('、'),3],['導演',data.directors.join('、'),2],['編劇',data.writers.join('、'),2]];
-  rows.forEach(r=>{
-    if(!r[1]) return;
-    ctx.fillStyle=MUTED;ctx.font=`400 14px ${SHARE_SANS}`;ctx.fillText(r[0],PAD,y+19);
-    ctx.fillStyle=INK;ctx.font=`400 18px ${SHARE_SANS}`;
-    const ls=shareWrap(ctx,r[1],W-PAD*2-76,r[2]);
-    ls.forEach((l,i)=>ctx.fillText(l,PAD+76,y+19+i*29));
-    y+=ls.length*29+16;
+  rows.forEach((r,ri)=>{
+    ctx.fillStyle=MUTED;ctx.font=`400 15px ${SHARE_SANS}`;ctx.fillText(r[0],PAD,y+21);
+    ctx.fillStyle=INK;ctx.font=`400 20px ${SHARE_SANS}`;
+    rowLines[ri].forEach((l,i)=>ctx.fillText(l,PAD+84,y+21+i*LH));
+    y+=rowLines[ri].length*LH+ROWGAP+extra;
   });
   return cv;
 }
@@ -5155,19 +5173,25 @@ function labFileNo(d){
   return `LAB-${yr}-${String(labHash(d.id)%10000).padStart(4,'0')}-A`;
 }
 
-// 依文字長度自動分頁：字級固定不縮小，放不下就換頁；單則太長就跨頁（標記「續」）。
-function layoutLabPages(items,nameLines,hasOrig){
-  const S=1.5,W=720,TEXT_X=80,TEXT_W=576,LH=32,TAGH=30,GAP=28,BOTTOM=832;
+// 版面常數（設計座標 720×900）：邊距小、字大，盡量用滿頁面。
+const LAB_X=40,LAB_TEXT_X=58,LAB_BOTTOM=846,LAB_GAP=30,LAB_TAGH=36;
+function labContentTop(nameLines,hasOrig){ return 112+nameLines*42+(hasOrig?26:0)+26; }
+function labLineH(fs){ return Math.round(fs*1.72); }
+
+// 依文字長度自動排版：先找「整份放得進 1 頁」的最大字級（短內容字放大、少留白）；
+// 放不進 1 頁就固定用最小字級 20px 分頁，不再縮小。單則太長會跨頁並標「（續）」。
+function layoutLabPages(items,nameLines,hasOrig,fs){
+  const TEXT_W=720-LAB_TEXT_X-LAB_X-4,LH=labLineH(fs);
   const top=labContentTop(nameLines,hasOrig);
   const m=document.createElement('canvas').getContext('2d');
-  m.font=`400 19px ${SHARE_SANS}`;
+  m.font=`400 ${fs}px ${SHARE_SANS}`;
   const blocks=items.map((it,i)=>({no:i+1,cat:it.cat,lines:shareWrap(m,it.excerpt.trim(),TEXT_W,9999)}));
   const pages=[[]];let y=top;
   const newPage=()=>{pages.push([]);y=top};
   blocks.forEach(b=>{
     let lines=b.lines.slice(),cont=false;
     while(lines.length){
-      let fit=Math.floor((BOTTOM-y-TAGH)/LH);
+      let fit=Math.floor((LAB_BOTTOM-y-LAB_TAGH)/LH);
       if(fit<Math.min(2,lines.length)){
         if(pages[pages.length-1].length){ newPage(); continue; }
         fit=Math.max(fit,1);   // 空白頁仍放不下（理論上不會發生）：至少放一行，避免無窮迴圈
@@ -5176,93 +5200,103 @@ function layoutLabPages(items,nameLines,hasOrig){
       if(lines.length-take.length===1&&take.length>2) take=take.slice(0,-1);   // 避免下一頁只剩孤行
       pages[pages.length-1].push({no:b.no,cat:b.cat,cont,lines:take});
       lines=lines.slice(take.length);
-      y+=TAGH+take.length*LH+GAP;
+      y+=LAB_TAGH+take.length*LH+LAB_GAP;
       cont=true;
       if(lines.length) newPage();
     }
   });
   return pages.filter(p=>p.length);
 }
-function labContentTop(nameLines,hasOrig){ return 118+nameLines*40+(hasOrig?26:0)+30; }
 
-function drawLabPage(d,pageItems,pageNo,total,nameLines,origText){
-  const S=1.5,W=720,H=900;
+function drawLabPage(d,pageItems,pageNo,total,nameLines,origText,fs){
+  const S=1.5,W=720,H=900,LH=labLineH(fs);
   const cv=document.createElement('canvas');
   cv.width=W*S;cv.height=H*S;
   const ctx=cv.getContext('2d');
   ctx.scale(S,S);
   const CREAM='#f2ecd9',OLIVE='#5f6e32',BROWN='#3b2a1e',MUTEDB='#6e5a48';
   const hasLS='letterSpacing' in ctx;
+  const MONO='ui-monospace,Menlo,Consolas,monospace';
   ctx.fillStyle=CREAM;ctx.fillRect(0,0,W,H);
-  // 外框（細線）
-  ctx.strokeStyle=OLIVE;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.strokeRect(24.5,24.5,W-49,H-49);ctx.globalAlpha=1;
+  // 外框（細線，貼近邊緣）
+  ctx.strokeStyle=OLIVE;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.strokeRect(14.5,14.5,W-29,H-29);ctx.globalAlpha=1;
 
   // 標題列
   ctx.textBaseline='alphabetic';ctx.textAlign='left';
-  ctx.fillStyle=OLIVE;ctx.font=`700 15px ${SHARE_SANS}`;
+  ctx.fillStyle=OLIVE;ctx.font=`700 17px ${SHARE_SANS}`;
   if(hasLS) ctx.letterSpacing='2px';
-  ctx.fillText('LAB OBSERVATION｜觀察紀錄',64,70);
+  ctx.fillText('LAB OBSERVATION｜觀察紀錄',LAB_X,58);
   if(hasLS) ctx.letterSpacing='0px';
-  ctx.textAlign='right';ctx.fillStyle=MUTEDB;ctx.font=`400 13px ui-monospace,Menlo,Consolas,monospace`;
-  ctx.fillText('FILE NO. '+labFileNo(d),W-64,70);
+  ctx.textAlign='right';ctx.fillStyle=MUTEDB;ctx.font=`400 13px ${MONO}`;
+  ctx.fillText('FILE NO. '+labFileNo(d),W-LAB_X,58);
   ctx.textAlign='left';
-  ctx.fillStyle=OLIVE;ctx.fillRect(64,84,W-128,1.5);
+  ctx.fillStyle=OLIVE;ctx.fillRect(LAB_X,70,W-LAB_X*2,1.5);
 
-  // 作品名（每頁都帶，方便單獨轉貼）＋毒性章
-  ctx.fillStyle=BROWN;ctx.font=`700 30px ${SHARE_SERIF}`;
-  let y=118+30;
-  nameLines.forEach(l=>{ctx.fillText(l,64,y);y+=40});
+  // 作品名（每頁都帶，方便單獨轉貼）＋判定章
+  ctx.fillStyle=BROWN;ctx.font=`700 32px ${SHARE_SANS}`;
+  let y=112+32;
+  nameLines.forEach(l=>{ctx.fillText(l,LAB_X,y);y+=42});
   if(origText){
-    ctx.fillStyle=MUTEDB;ctx.font=`400 15px ${SHARE_SANS}`;
-    ctx.fillText(origText,64,y-40+26+4);
+    ctx.fillStyle=MUTEDB;ctx.font=`400 16px ${SHARE_SANS}`;
+    ctx.fillText(origText,LAB_X,y-42+28);
   }
   const tox=toxicityOf(d);
   if(tox){
     ctx.save();
-    ctx.translate(W-64-62,118+12);ctx.rotate(-4*Math.PI/180);
-    ctx.strokeStyle=tox.color;ctx.fillStyle=tox.color;ctx.lineWidth=2;
-    if(tox.key==='watch') ctx.setLineDash([6,4]);
-    shareRoundRect(ctx,-62,-18,124,40,5);ctx.stroke();ctx.setLineDash([]);
-    if(tox.key==='toxic'){ctx.lineWidth=1;shareRoundRect(ctx,-58,-14,116,32,3);ctx.stroke()}
-    ctx.textAlign='center';
-    const fs=Math.min(20,Math.floor(108/Math.max(tox.label.length,1)));
-    ctx.font=`700 ${fs}px ${SHARE_SERIF}`;
-    ctx.fillText(tox.label,0,fs*0.35+2);
+    ctx.translate(W-LAB_X-60,112+14);ctx.rotate(-5*Math.PI/180);
+    ctx.strokeStyle=tox.color;ctx.fillStyle=tox.color;ctx.textAlign='center';
+    if(tox.key==='dropped'){
+      ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,0,30,0,Math.PI*2);ctx.stroke();
+      ctx.font=`700 36px ${SHARE_SANS}`;ctx.fillText(tox.label,0,13);
+    }else{
+      ctx.lineWidth=2.5;
+      if(tox.key==='watch') ctx.setLineDash([6,4]);
+      shareRoundRect(ctx,-60,-20,120,42,6);ctx.stroke();ctx.setLineDash([]);
+      if(tox.key==='toxic'){ctx.lineWidth=1;shareRoundRect(ctx,-55,-15,110,32,3);ctx.stroke()}
+      const f2=Math.min(22,Math.floor(104/Math.max(tox.label.length,1)));
+      ctx.font=`700 ${f2}px ${SHARE_SANS}`;
+      ctx.fillText(tox.label,0,f2*0.36+2);
+    }
     ctx.restore();ctx.textAlign='left';
   }
 
   // 內容
   let cy=labContentTop(nameLines.length,!!origText);
-  const LH=32,TAGH=30,GAP=28;
   pageItems.forEach(b=>{
     const no=String(b.no).padStart(2,'0');
-    ctx.fillStyle=OLIVE;ctx.font=`700 13px ui-monospace,Menlo,Consolas,monospace`;
-    ctx.fillText(no,64,cy+14);
-    ctx.font=`700 16px ${SHARE_SANS}`;
-    ctx.fillText('／'+b.cat+(b.cont?'（續）':''),88,cy+14);
-    const textTop=cy+TAGH;
-    ctx.fillStyle=OLIVE;ctx.globalAlpha=.6;ctx.fillRect(64,textTop-4,2,b.lines.length*LH);ctx.globalAlpha=1;
-    ctx.fillStyle=BROWN;ctx.font=`400 19px ${SHARE_SANS}`;
-    b.lines.forEach((l,i)=>ctx.fillText(l,80,textTop+20+i*LH));
-    cy=textTop+b.lines.length*LH+GAP;
+    ctx.fillStyle=OLIVE;ctx.font=`700 14px ${MONO}`;
+    ctx.fillText(no,LAB_X,cy+18);
+    ctx.font=`700 18px ${SHARE_SANS}`;
+    ctx.fillText('／'+b.cat+(b.cont?'（續）':''),LAB_X+26,cy+18);
+    const textTop=cy+LAB_TAGH;
+    ctx.fillStyle=OLIVE;ctx.globalAlpha=.6;ctx.fillRect(LAB_X,textTop-2,2.5,b.lines.length*LH);ctx.globalAlpha=1;
+    ctx.fillStyle=BROWN;ctx.font=`400 ${fs}px ${SHARE_SANS}`;
+    b.lines.forEach((l,i)=>ctx.fillText(l,LAB_TEXT_X,textTop+fs+i*LH-2));
+    cy=textTop+b.lines.length*LH+LAB_GAP;
   });
 
   // 頁尾
-  ctx.fillStyle=OLIVE;ctx.fillRect(64,852,W-128,1);
-  ctx.fillStyle=MUTEDB;ctx.font=`400 13px ui-monospace,Menlo,Consolas,monospace`;
-  ctx.fillText('OBSERVATION RECORD',64,874);
-  ctx.textAlign='right';ctx.fillText(`P. ${pageNo} / ${total}`,W-64,874);
+  ctx.fillStyle=OLIVE;ctx.fillRect(LAB_X,856,W-LAB_X*2,1);
+  ctx.fillStyle=MUTEDB;ctx.font=`400 13px ${MONO}`;
+  ctx.fillText('OBSERVATION RECORD',LAB_X,878);
+  ctx.textAlign='right';ctx.fillText(`P. ${pageNo} / ${total}`,W-LAB_X,878);
   return cv;
 }
 
 function drawLabPages(d,items){
   const m=document.createElement('canvas').getContext('2d');
-  m.font=`700 30px ${SHARE_SERIF}`;
-  const nameLines=shareWrap(m,d.name||'',toxicityOf(d)?440:592,2);
-  m.font=`400 15px ${SHARE_SANS}`;
-  const orig=d.orig?shareWrap(m,d.orig,440,1)[0]:'';
-  const pages=layoutLabPages(items,nameLines.length,!!orig);
-  return pages.map((p,i)=>drawLabPage(d,p,i+1,pages.length,nameLines,orig));
+  m.font=`700 32px ${SHARE_SANS}`;
+  const nameLines=shareWrap(m,d.name||'',toxicityOf(d)?(720-LAB_X*2-130):(720-LAB_X*2),2);
+  m.font=`400 16px ${SHARE_SANS}`;
+  const orig=d.orig?shareWrap(m,d.orig,720-LAB_X*2-130,1)[0]:'';
+  // 從大到小找第一個能整份放進 1 頁的字級；都放不進去就用最小字級 20 分頁
+  let fs=20,pages=null;
+  for(const f of [34,32,30,28,26,25,24,23,22,21]){
+    const p=layoutLabPages(items,nameLines.length,!!orig,f);
+    if(p.length===1){fs=f;pages=p;break}
+  }
+  if(!pages) pages=layoutLabPages(items,nameLines.length,!!orig,fs);
+  return pages.map((p,i)=>drawLabPage(d,p,i+1,pages.length,nameLines,orig,fs));
 }
 
 function canvasToBlob(cv){
@@ -5309,6 +5343,7 @@ async function openShareCard(id){
   shareCardBaseName=(d.name||'drama').replace(/[\\/:*?"<>|]/g,'_');
   document.getElementById('share-card-tabs').style.display='none';
   openModal('share-card-modal');
+  await ensureShareFont();
   const poster=await loadShareImage(data.poster);
   let blob;
   try{
@@ -5446,6 +5481,7 @@ async function labConfirm(){
   save();
   labDraft=null;closeModal('lab-note-modal');
   try{
+    await ensureShareFont();
     const cvs=drawLabPages(d,items);
     const blobs=[];
     for(const c of cvs) blobs.push(await canvasToBlob(c));
@@ -6038,7 +6074,7 @@ function getShareTokenFromUrl(){
 
 function showExpiredScreen(){
   document.body.innerHTML=`
-    <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:2rem;text-align:center;font-family:'Nunito','PingFang TC',sans-serif">
+    <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:2rem;text-align:center;font-family:'jf-openhuninn','Nunito','PingFang TC',sans-serif">
       <div>
         <div style="font-size:48px;margin-bottom:1rem">🔒</div>
         <div style="font-size:18px;font-weight:700;color:#1A1A2E;margin-bottom:.5rem">這個連結已經失效或不存在</div>
