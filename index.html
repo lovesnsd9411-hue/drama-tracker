@@ -503,13 +503,6 @@ textarea{height:80px;resize:vertical}
 .b-done{background:#E1F5EE;color:#0F6E56}
 .b-ongoing{background:#E6F1FB;color:#185FA5}
 .b-dropped{background:#FEF0F0;color:#B91C1C}
-/* 毒性判定檢驗章（首頁取代原本的分數顯示） */
-.tox-stamp{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;line-height:1.4;padding:2px 8px;border:1.5px solid currentColor;border-radius:4px;background:rgba(246,241,231,.95);transform:rotate(-3deg);white-space:nowrap}
-.tox-safe{color:#4d6b2f}
-.tox-watch{color:#8a5d0a;border-style:dashed}
-.tox-low{color:#b5532f}
-.tox-dropped{color:#c62828;width:26px;height:26px;padding:0;border-width:2px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:15px;letter-spacing:0;line-height:1;transform:rotate(-8deg);box-shadow:inset 0 0 0 1px rgba(246,241,231,.95),inset 0 0 0 2px rgba(198,40,40,.55)}
-.tox-toxic{color:#7a1f1f;box-shadow:inset 0 0 0 1px rgba(246,241,231,.95),inset 0 0 0 2.5px currentColor}
 .ppill{font-size:12px;padding:5px 12px;background:#F5F5FA;border-radius:20px;color:#555;border:.5px solid #E5E5F0;cursor:pointer;display:inline-block;margin:2px;font-weight:600;transition:all .12s}
 .ppill:hover{background:#EEEDFE;color:#3C3489;border-color:#AFA9EC}
 .cpill{font-size:12px;padding:4px 10px;background:#F5F5FA;border-radius:20px;color:#666;border:.5px solid #E5E5F0;display:inline-block;margin:2px;font-weight:500;cursor:pointer;transition:all .12s}
@@ -3314,7 +3307,7 @@ function renderGallery(list,el){
       <div class="poster-placeholder" style="display:${d.poster?'none':'flex'}"><div class="ph-icon"><i class="ti ti-device-tv"></i></div><div class="ph-name">${esc(d.name)}</div>${d.orig?`<div class="ph-orig">${esc(d.orig)}</div>`:''}</div>
       <div class="poster-overlay">
         <div class="po-name">${esc(d.name)}</div>
-        <div class="po-score">${[toxStampHtml(d),episodeLabel(d)].filter(Boolean).join(' ')}</div>
+        <div class="po-score">${[hasRating(d)?'⭐ '+parseFloat(d.rating).toFixed(1):'',episodeLabel(d)].filter(Boolean).join(' · ')}</div>
         ${d.category==='musical'
           ?(()=>{const s=musicalCardStats(d);return `<span class="po-badge" style="background:${isPlay(d)?'#4E8FD1':'#7C6FE0'};color:#fff"><i class="ti ${stageTypeIcon(d)}" style="font-size:10px"></i> ${s.count}場${s.spent>0?' · '+moneyLabel(s.spent):''}</span>`;})()
           :`<span class="po-badge ${d.status==='done'?'po-done':d.status==='dropped'?'po-dropped':'po-ongoing'}">${d.status==='done'?'看完':d.status==='dropped'?'棄劇':'觀看中'}</span>`}
@@ -3343,7 +3336,7 @@ function renderTable(list,el){
           <div class="rt-name">${d.favorite?'<i class="ti ti-star-filled" style="color:#F59E0B;font-size:12px;margin-right:3px"></i>':''}${esc(d.name)}</div>
           <div class="rt-orig">${d.orig?esc(d.orig):''}${episodeLabel(d)?' · '+episodeLabel(d):''}</div>
         </div>
-        <div class="rt-cell rt-c-rating rt-score">${toxStampHtml(d)||'—'}</div>
+        <div class="rt-cell rt-c-rating rt-score">${hasRating(d)?'⭐ '+parseFloat(d.rating).toFixed(1):'—'}</div>
         <div class="rt-cell rt-c-status">${d.category==='musical'?(()=>{const s=musicalCardStats(d);return `<span class="badge" style="background:${isPlay(d)?'#E3EFFB':'#EEEDFE'};color:${isPlay(d)?'#2C5E8C':'#3C3489'}">${s.count}場${s.spent>0?' · '+moneyLabel(s.spent):''}</span>`;})():statusBadge(d.status)}</div>
         <div class="rt-cell rt-c-year rt-muted">${d.category==='musical'?'—':(d.yearDone?d.yearDone+'年':'—')}</div>
         <div class="rt-cell rt-c-platform rt-muted">${d.platform?esc(d.platform):'—'}</div>
@@ -3363,7 +3356,7 @@ function renderTable(list,el){
         <div class="rc-name">${d.favorite?'<i class="ti ti-star-filled" style="color:#F59E0B;font-size:11px;margin-right:3px"></i>':''}${esc(d.name)}</div>
         ${d.orig?`<div class="rc-orig">${esc(d.orig)}</div>`:''}
         <div class="rc-badges">
-          ${toxStampHtml(d)}
+          ${hasRating(d)?`<span class="rc-badge rc-badge-score">⭐ ${parseFloat(d.rating).toFixed(1)}</span>`:''}
           ${statusBadge(d.status)}
           ${episodeLabel(d)?`<span class="rc-badge">${episodeLabel(d)}</span>`:''}
           ${d.yearDone?`<span class="rc-badge">${d.yearDone}年</span>`:''}
@@ -4964,14 +4957,6 @@ function toxicityOf(d){
   if(r>=3.5) return {key:'low',label:'有毒但不多',icon:'☠️',color:'#b5532f'};
   return {key:'toxic',label:'劇毒',icon:'💀',color:'#7a1f1f'};
 }
-// 首頁用的檢驗章。棄劇蓋紅色圓形的「棄」。
-function toxStampHtml(d){
-  const t=toxicityOf(d);
-  if(!t) return '';
-  if(t.key==='dropped') return '<span class="tox-stamp tox-dropped" title="棄劇">棄</span>';
-  return `<span class="tox-stamp tox-${t.key}" title="毒性判定">${t.icon} ${t.label}</span>`;
-}
-
 // ===== 電視劇分享卡片 =====
 // 一鍵把「目前這部劇」的基本資料畫成 4:5 圖片（1080×1350）：只放劇本身的資料，
 // 不含演員／導演／編劇的其他作品。海報直接用這部劇已存的海報。
@@ -6509,7 +6494,7 @@ function renderActorWorksList(list, el, name){
       <div class="poster-placeholder" style="display:${d.poster?'none':'flex'}"><div class="ph-icon"><i class="ti ti-device-tv"></i></div><div class="ph-name">${esc(d.name)}</div>${d.orig?`<div class="ph-orig">${esc(d.orig)}</div>`:''}</div>
       <div class="poster-overlay">
         <div class="po-name">${nameLabel}</div>
-        <div class="po-score">${[toxStampHtml(d),episodeLabel(d)].filter(Boolean).join(' ')}</div>
+        <div class="po-score">${[hasRating(d)?'⭐ '+parseFloat(d.rating).toFixed(1):'',episodeLabel(d)].filter(Boolean).join(' · ')}</div>
         ${badge}
       </div>
     </div>`;
