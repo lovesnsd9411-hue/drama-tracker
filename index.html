@@ -502,6 +502,12 @@ textarea{height:80px;resize:vertical}
 .b-done{background:#E1F5EE;color:#0F6E56}
 .b-ongoing{background:#E6F1FB;color:#185FA5}
 .b-dropped{background:#FEF0F0;color:#B91C1C}
+/* 毒性判定檢驗章（首頁取代原本的分數顯示） */
+.tox-stamp{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;line-height:1.4;padding:2px 8px;border:1.5px solid currentColor;border-radius:4px;background:rgba(246,241,231,.95);transform:rotate(-3deg);white-space:nowrap;font-family:'Noto Serif TC','Songti TC',serif}
+.tox-safe{color:#4d6b2f}
+.tox-watch{color:#8a5d0a;border-style:dashed}
+.tox-low{color:#b5532f}
+.tox-toxic{color:#7a1f1f;box-shadow:inset 0 0 0 1px rgba(246,241,231,.95),inset 0 0 0 2.5px currentColor}
 .ppill{font-size:12px;padding:5px 12px;background:#F5F5FA;border-radius:20px;color:#555;border:.5px solid #E5E5F0;cursor:pointer;display:inline-block;margin:2px;font-weight:600;transition:all .12s}
 .ppill:hover{background:#EEEDFE;color:#3C3489;border-color:#AFA9EC}
 .cpill{font-size:12px;padding:4px 10px;background:#F5F5FA;border-radius:20px;color:#666;border:.5px solid #E5E5F0;display:inline-block;margin:2px;font-weight:500;cursor:pointer;transition:all .12s}
@@ -3306,7 +3312,7 @@ function renderGallery(list,el){
       <div class="poster-placeholder" style="display:${d.poster?'none':'flex'}"><div class="ph-icon"><i class="ti ti-device-tv"></i></div><div class="ph-name">${esc(d.name)}</div>${d.orig?`<div class="ph-orig">${esc(d.orig)}</div>`:''}</div>
       <div class="poster-overlay">
         <div class="po-name">${esc(d.name)}</div>
-        <div class="po-score">${[hasRating(d)?'⭐ '+parseFloat(d.rating).toFixed(1):'',episodeLabel(d)].filter(Boolean).join(' · ')}</div>
+        <div class="po-score">${[toxStampHtml(d),episodeLabel(d)].filter(Boolean).join(' ')}</div>
         ${d.category==='musical'
           ?(()=>{const s=musicalCardStats(d);return `<span class="po-badge" style="background:${isPlay(d)?'#4E8FD1':'#7C6FE0'};color:#fff"><i class="ti ${stageTypeIcon(d)}" style="font-size:10px"></i> ${s.count}場${s.spent>0?' · '+moneyLabel(s.spent):''}</span>`;})()
           :`<span class="po-badge ${d.status==='done'?'po-done':d.status==='dropped'?'po-dropped':'po-ongoing'}">${d.status==='done'?'看完':d.status==='dropped'?'棄劇':'觀看中'}</span>`}
@@ -3335,7 +3341,7 @@ function renderTable(list,el){
           <div class="rt-name">${d.favorite?'<i class="ti ti-star-filled" style="color:#F59E0B;font-size:12px;margin-right:3px"></i>':''}${esc(d.name)}</div>
           <div class="rt-orig">${d.orig?esc(d.orig):''}${episodeLabel(d)?' · '+episodeLabel(d):''}</div>
         </div>
-        <div class="rt-cell rt-c-rating rt-score">${hasRating(d)?'⭐ '+parseFloat(d.rating).toFixed(1):'—'}</div>
+        <div class="rt-cell rt-c-rating rt-score">${toxStampHtml(d)||'—'}</div>
         <div class="rt-cell rt-c-status">${d.category==='musical'?(()=>{const s=musicalCardStats(d);return `<span class="badge" style="background:${isPlay(d)?'#E3EFFB':'#EEEDFE'};color:${isPlay(d)?'#2C5E8C':'#3C3489'}">${s.count}場${s.spent>0?' · '+moneyLabel(s.spent):''}</span>`;})():statusBadge(d.status)}</div>
         <div class="rt-cell rt-c-year rt-muted">${d.category==='musical'?'—':(d.yearDone?d.yearDone+'年':'—')}</div>
         <div class="rt-cell rt-c-platform rt-muted">${d.platform?esc(d.platform):'—'}</div>
@@ -3355,7 +3361,7 @@ function renderTable(list,el){
         <div class="rc-name">${d.favorite?'<i class="ti ti-star-filled" style="color:#F59E0B;font-size:11px;margin-right:3px"></i>':''}${esc(d.name)}</div>
         ${d.orig?`<div class="rc-orig">${esc(d.orig)}</div>`:''}
         <div class="rc-badges">
-          ${hasRating(d)?`<span class="rc-badge rc-badge-score">⭐ ${parseFloat(d.rating).toFixed(1)}</span>`:''}
+          ${toxStampHtml(d)}
           ${statusBadge(d.status)}
           ${episodeLabel(d)?`<span class="rc-badge">${episodeLabel(d)}</span>`:''}
           ${d.yearDone?`<span class="rc-badge">${d.yearDone}年</span>`:''}
@@ -4944,20 +4950,39 @@ function openDetail(id){
   openModal('detail-modal');
 }
 
+// ===== 毒性判定（依原始評分自動判定，不修改分數；棄劇維持棄劇） =====
+// RATINGS 只有 5.0/4.8/4.5/4.2/4.0/3.8/3.5/3.0…這些固定級距，所以門檻剛好不會有空隙。
+function toxicityOf(d){
+  if(!d||d.category==='musical') return null;
+  if(d.status==='dropped') return {key:'dropped',label:'棄劇',icon:'',color:'#5e564b'};
+  const r=parseFloat(d.rating);
+  if(!(r>0)) return null;
+  if(r>=4.5) return {key:'safe',label:'無毒',icon:'🌱',color:'#4d6b2f'};
+  if(r>=3.8) return {key:'watch',label:'待觀察',icon:'🧪',color:'#8a5d0a'};
+  if(r>=3.5) return {key:'low',label:'有毒但不多',icon:'☠️',color:'#b5532f'};
+  return {key:'toxic',label:'劇毒',icon:'💀',color:'#7a1f1f'};
+}
+// 首頁用的檢驗章。棄劇不蓋章——旁邊本來就有「棄劇」狀態標籤，不重複顯示。
+function toxStampHtml(d){
+  const t=toxicityOf(d);
+  if(!t||t.key==='dropped') return '';
+  return `<span class="tox-stamp tox-${t.key}" title="毒性判定">${t.icon} ${t.label}</span>`;
+}
+
 // ===== 電視劇分享卡片 =====
 // 一鍵把「目前這部劇」的基本資料畫成 4:5 圖片（1080×1350）：只放劇本身的資料，
-// 不含觀看心得、也不含演員／導演／編劇的其他作品。海報直接用這部劇已存的海報。
-let shareCardUrl='',shareCardBlob=null,shareCardFileName='';
+// 不含演員／導演／編劇的其他作品。海報直接用這部劇已存的海報。
+// 第 2 頁起是「LAB OBSERVATION｜觀察紀錄」：把 AI 整理、使用者確認過的心得摘錄排成紀錄本頁面。
+let sharePages=[],shareCardIdx=0,shareCardDramaId=null,shareCardBaseName='';
 const SHARE_SANS="'Noto Sans TC','PingFang TC','Microsoft JhengHei','Apple SD Gothic Neo','Malgun Gothic','Noto Sans CJK TC',sans-serif";
 const SHARE_SERIF="'Noto Serif TC','Songti TC','PMingLiU','Noto Serif CJK TC',serif";
+const LAB_CATS=['演技','劇本','角色','導演','劇情','整體感想'];
 
 function shareCardData(d){
   const pick=(arr,single)=>arr&&arr.length?arr:(single?[single]:[]);
   const genres=d.genres&&d.genres.length?d.genres:(d.genre?d.genre.split(',').map(g=>g.trim()).filter(Boolean):[]);
-  // 棄劇的評分章只寫「棄」；其餘用檔案裡存的分數，沒評分就顯示「—」
-  const score=d.status==='dropped'?'棄':(hasRating(d)?parseFloat(d.rating).toFixed(1):'—');
   return {
-    name:d.name||'',orig:d.orig||'',score,genres,
+    name:d.name||'',orig:d.orig||'',tox:toxicityOf(d),genres,
     platform:d.platform||'',air:d.airDate||'',episode:episodeLabel(d),
     actors:d.actors||[],
     directors:pick(d.directors,d.director),
@@ -5016,7 +5041,7 @@ function drawShareCard(data,posterImg){
   const ctx=cv.getContext('2d');
   ctx.scale(S,S);
   ctx.textBaseline='alphabetic';
-  const INK='#2a2622',MUTED='#5e564b',ACCENT='#b5532f';
+  const INK='#2a2622',MUTED='#5e564b';
 
   ctx.fillStyle='#f6f1e7';ctx.fillRect(0,0,W,H);
 
@@ -5044,22 +5069,31 @@ function drawShareCard(data,posterImg){
   }
   ctx.restore();
 
-  // --- 右欄：評分章 → 劇名/原文名 → 類型 ---
+  // --- 右欄：毒性判定章 → 劇名/原文名 → 類型 ---
   const rx=px+pw+36,rw=W-PAD-rx;
   const cx=rx+4+90,cy=py+4+90;
+  const tox=data.tox;
+  const col=tox?tox.color:MUTED;
+  const label=tox?tox.label:'—';
   ctx.save();
   ctx.translate(cx,cy);ctx.rotate(-8*Math.PI/180);
-  ctx.strokeStyle=ACCENT;ctx.lineWidth=3;
+  ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=3;
+  if(tox&&tox.key==='watch') ctx.setLineDash([9,6]);      // 待觀察：虛線圈，像「審核中」
   ctx.beginPath();ctx.arc(0,0,88.5,0,Math.PI*2);ctx.stroke();
-  ctx.fillStyle=ACCENT;ctx.textAlign='center';
-  ctx.font=`700 56px ${SHARE_SANS}`;
-  ctx.fillText(data.score,0,14);
+  ctx.setLineDash([]);
+  if(tox&&tox.key==='toxic'){                              // 劇毒：雙圈
+    ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,80,0,Math.PI*2);ctx.stroke();
+  }
+  ctx.textAlign='center';
+  const fs=Math.min(52,Math.floor(150/Math.max(label.length,1)));
+  ctx.font=`700 ${fs}px ${SHARE_SERIF}`;
+  ctx.fillText(label,0,fs*0.34);
   ctx.font=`400 14px ${SHARE_SANS}`;
-  ctx.fillText('評 分',0,42);
+  ctx.fillText(tox&&tox.key==='dropped'?'觀看狀態':'毒 性 判 定',0,fs*0.34+34);
   ctx.restore();
   ctx.textAlign='left';
 
-  let y=py+4+180+6+14;           // 章底部下方
+  let y=py+4+180+6+14;
   ctx.fillStyle=INK;
   ctx.font=`700 40px ${SHARE_SERIF}`;
   const tl=shareWrap(ctx,data.name,rw,3);
@@ -5114,10 +5148,152 @@ function drawShareCard(data,posterImg){
   return cv;
 }
 
+// ===== LAB OBSERVATION｜觀察紀錄（第 2 頁起） =====
+function labHash(s){let h=5381;for(const c of String(s)) h=((h<<5)+h+c.charCodeAt(0))>>>0;return h}
+function labFileNo(d){
+  const yr=(d.yearDone||(d.airDate||'').slice(0,4)||String(NY)).toString().slice(0,4);
+  return `LAB-${yr}-${String(labHash(d.id)%10000).padStart(4,'0')}-A`;
+}
+
+// 依文字長度自動分頁：字級固定不縮小，放不下就換頁；單則太長就跨頁（標記「續」）。
+function layoutLabPages(items,nameLines,hasOrig){
+  const S=1.5,W=720,TEXT_X=80,TEXT_W=576,LH=32,TAGH=30,GAP=28,BOTTOM=832;
+  const top=labContentTop(nameLines,hasOrig);
+  const m=document.createElement('canvas').getContext('2d');
+  m.font=`400 19px ${SHARE_SANS}`;
+  const blocks=items.map((it,i)=>({no:i+1,cat:it.cat,lines:shareWrap(m,it.excerpt.trim(),TEXT_W,9999)}));
+  const pages=[[]];let y=top;
+  const newPage=()=>{pages.push([]);y=top};
+  blocks.forEach(b=>{
+    let lines=b.lines.slice(),cont=false;
+    while(lines.length){
+      let fit=Math.floor((BOTTOM-y-TAGH)/LH);
+      if(fit<Math.min(2,lines.length)){
+        if(pages[pages.length-1].length){ newPage(); continue; }
+        fit=Math.max(fit,1);   // 空白頁仍放不下（理論上不會發生）：至少放一行，避免無窮迴圈
+      }
+      let take=lines.slice(0,fit);
+      if(lines.length-take.length===1&&take.length>2) take=take.slice(0,-1);   // 避免下一頁只剩孤行
+      pages[pages.length-1].push({no:b.no,cat:b.cat,cont,lines:take});
+      lines=lines.slice(take.length);
+      y+=TAGH+take.length*LH+GAP;
+      cont=true;
+      if(lines.length) newPage();
+    }
+  });
+  return pages.filter(p=>p.length);
+}
+function labContentTop(nameLines,hasOrig){ return 118+nameLines*40+(hasOrig?26:0)+30; }
+
+function drawLabPage(d,pageItems,pageNo,total,nameLines,origText){
+  const S=1.5,W=720,H=900;
+  const cv=document.createElement('canvas');
+  cv.width=W*S;cv.height=H*S;
+  const ctx=cv.getContext('2d');
+  ctx.scale(S,S);
+  const CREAM='#f2ecd9',OLIVE='#5f6e32',BROWN='#3b2a1e',MUTEDB='#6e5a48';
+  const hasLS='letterSpacing' in ctx;
+  ctx.fillStyle=CREAM;ctx.fillRect(0,0,W,H);
+  // 外框（細線）
+  ctx.strokeStyle=OLIVE;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.strokeRect(24.5,24.5,W-49,H-49);ctx.globalAlpha=1;
+
+  // 標題列
+  ctx.textBaseline='alphabetic';ctx.textAlign='left';
+  ctx.fillStyle=OLIVE;ctx.font=`700 15px ${SHARE_SANS}`;
+  if(hasLS) ctx.letterSpacing='2px';
+  ctx.fillText('LAB OBSERVATION｜觀察紀錄',64,70);
+  if(hasLS) ctx.letterSpacing='0px';
+  ctx.textAlign='right';ctx.fillStyle=MUTEDB;ctx.font=`400 13px ui-monospace,Menlo,Consolas,monospace`;
+  ctx.fillText('FILE NO. '+labFileNo(d),W-64,70);
+  ctx.textAlign='left';
+  ctx.fillStyle=OLIVE;ctx.fillRect(64,84,W-128,1.5);
+
+  // 作品名（每頁都帶，方便單獨轉貼）＋毒性章
+  ctx.fillStyle=BROWN;ctx.font=`700 30px ${SHARE_SERIF}`;
+  let y=118+30;
+  nameLines.forEach(l=>{ctx.fillText(l,64,y);y+=40});
+  if(origText){
+    ctx.fillStyle=MUTEDB;ctx.font=`400 15px ${SHARE_SANS}`;
+    ctx.fillText(origText,64,y-40+26+4);
+  }
+  const tox=toxicityOf(d);
+  if(tox){
+    ctx.save();
+    ctx.translate(W-64-62,118+12);ctx.rotate(-4*Math.PI/180);
+    ctx.strokeStyle=tox.color;ctx.fillStyle=tox.color;ctx.lineWidth=2;
+    if(tox.key==='watch') ctx.setLineDash([6,4]);
+    shareRoundRect(ctx,-62,-18,124,40,5);ctx.stroke();ctx.setLineDash([]);
+    if(tox.key==='toxic'){ctx.lineWidth=1;shareRoundRect(ctx,-58,-14,116,32,3);ctx.stroke()}
+    ctx.textAlign='center';
+    const fs=Math.min(20,Math.floor(108/Math.max(tox.label.length,1)));
+    ctx.font=`700 ${fs}px ${SHARE_SERIF}`;
+    ctx.fillText(tox.label,0,fs*0.35+2);
+    ctx.restore();ctx.textAlign='left';
+  }
+
+  // 內容
+  let cy=labContentTop(nameLines.length,!!origText);
+  const LH=32,TAGH=30,GAP=28;
+  pageItems.forEach(b=>{
+    const no=String(b.no).padStart(2,'0');
+    ctx.fillStyle=OLIVE;ctx.font=`700 13px ui-monospace,Menlo,Consolas,monospace`;
+    ctx.fillText(no,64,cy+14);
+    ctx.font=`700 16px ${SHARE_SANS}`;
+    ctx.fillText('／'+b.cat+(b.cont?'（續）':''),88,cy+14);
+    const textTop=cy+TAGH;
+    ctx.fillStyle=OLIVE;ctx.globalAlpha=.6;ctx.fillRect(64,textTop-4,2,b.lines.length*LH);ctx.globalAlpha=1;
+    ctx.fillStyle=BROWN;ctx.font=`400 19px ${SHARE_SANS}`;
+    b.lines.forEach((l,i)=>ctx.fillText(l,80,textTop+20+i*LH));
+    cy=textTop+b.lines.length*LH+GAP;
+  });
+
+  // 頁尾
+  ctx.fillStyle=OLIVE;ctx.fillRect(64,852,W-128,1);
+  ctx.fillStyle=MUTEDB;ctx.font=`400 13px ui-monospace,Menlo,Consolas,monospace`;
+  ctx.fillText('OBSERVATION RECORD',64,874);
+  ctx.textAlign='right';ctx.fillText(`P. ${pageNo} / ${total}`,W-64,874);
+  return cv;
+}
+
+function drawLabPages(d,items){
+  const m=document.createElement('canvas').getContext('2d');
+  m.font=`700 30px ${SHARE_SERIF}`;
+  const nameLines=shareWrap(m,d.name||'',toxicityOf(d)?440:592,2);
+  m.font=`400 15px ${SHARE_SANS}`;
+  const orig=d.orig?shareWrap(m,d.orig,440,1)[0]:'';
+  const pages=layoutLabPages(items,nameLines.length,!!orig);
+  return pages.map((p,i)=>drawLabPage(d,p,i+1,pages.length,nameLines,orig));
+}
+
 function canvasToBlob(cv){
   return new Promise((res,rej)=>{
     try{cv.toBlob(b=>b?res(b):rej(new Error('toBlob empty')),'image/png')}catch(e){rej(e)}
   });
+}
+
+// ===== 分享卡片預覽視窗（多頁） =====
+function shareFileName(i){
+  return i===0?shareCardBaseName+'-分享卡片.png':`${shareCardBaseName}-觀察紀錄-${i}.png`;
+}
+function clearSharePages(keep){
+  sharePages.slice(keep||0).forEach(p=>URL.revokeObjectURL(p.url));
+  sharePages=sharePages.slice(0,keep||0);
+}
+function renderSharePages(){
+  const imgEl=document.getElementById('share-card-img');
+  const cur=sharePages[shareCardIdx];
+  if(cur){imgEl.src=cur.url;imgEl.style.visibility='visible'}
+  const tabs=document.getElementById('share-card-tabs');
+  tabs.style.display=sharePages.length>1?'flex':'none';
+  tabs.innerHTML=sharePages.map((p,i)=>`<button class="icon-btn" onclick="shareCardIdx=${i};renderSharePages()" style="${i===shareCardIdx?'background:#3C3489;color:#fff;border-color:#3C3489':''}">${i===0?'分享卡片':'觀察紀錄 '+i}</button>`).join('');
+  document.getElementById('share-card-saveall').style.display=sharePages.length>1?'':'none';
+  const d=db.find(x=>String(x.id)===String(shareCardDramaId));
+  const canLab=!!(d&&!isReadOnly&&(d.note||'').trim());
+  document.getElementById('share-card-lab').style.display=canLab?'':'none';
+  document.getElementById('share-card-lab').innerHTML=sharePages.length>1?'<i class="ti ti-flask"></i> 修改觀察紀錄':'<i class="ti ti-flask"></i> 加入觀察紀錄頁';
+  const files=sharePages.map((p,i)=>new File([p.blob],shareFileName(i),{type:'image/png'}));
+  const canShare=!!(navigator.canShare&&files.length&&navigator.canShare({files}));
+  document.getElementById('share-card-share').style.display=canShare?'':'none';
 }
 
 async function openShareCard(id){
@@ -5128,37 +5304,41 @@ async function openShareCard(id){
   const imgEl=document.getElementById('share-card-img');
   statusEl.textContent='卡片產生中…';statusEl.style.display='';
   imgEl.style.visibility='hidden';
+  clearSharePages(0);
+  shareCardIdx=0;shareCardDramaId=d.id;
+  shareCardBaseName=(d.name||'drama').replace(/[\\/:*?"<>|]/g,'_');
+  document.getElementById('share-card-tabs').style.display='none';
   openModal('share-card-modal');
-  let poster=await loadShareImage(data.poster);
+  const poster=await loadShareImage(data.poster);
   let blob;
   try{
     blob=await canvasToBlob(drawShareCard(data,poster));
+    statusEl.style.display='none';
   }catch(e){
     // 海報來源不允許跨網域讀取時，畫布會被標記為污染、無法輸出：改用無海報版本
     blob=await canvasToBlob(drawShareCard(data,null));
     statusEl.textContent='這張海報無法嵌入圖片，已改用文字版海報';
   }
-  if(shareCardUrl) URL.revokeObjectURL(shareCardUrl);
-  shareCardBlob=blob;
-  shareCardUrl=URL.createObjectURL(blob);
-  shareCardFileName=(d.name||'drama').replace(/[\\/:*?"<>|]/g,'_')+'-分享卡片.png';
-  imgEl.src=shareCardUrl;imgEl.style.visibility='visible';
-  if(!/無法嵌入/.test(statusEl.textContent)) statusEl.style.display='none';
-  const canShare=!!(navigator.canShare&&navigator.canShare({files:[new File([blob],shareCardFileName,{type:'image/png'})]}));
-  document.getElementById('share-card-share').style.display=canShare?'':'none';
+  sharePages=[{blob,url:URL.createObjectURL(blob)}];
+  renderSharePages();
 }
 
-function saveShareCard(){
-  if(!shareCardUrl) return;
+function saveSharePage(i){
+  const p=sharePages[i];
+  if(!p) return;
   const a=document.createElement('a');
-  a.href=shareCardUrl;a.download=shareCardFileName;
+  a.href=p.url;a.download=shareFileName(i);
   document.body.appendChild(a);a.click();a.remove();
+}
+function saveShareCard(){saveSharePage(shareCardIdx)}
+function saveAllSharePages(){
+  sharePages.forEach((p,i)=>setTimeout(()=>saveSharePage(i),i*400));   // 錯開一下，避免瀏覽器擋掉連續下載
 }
 
 async function shareCardNative(){
-  if(!shareCardBlob) return;
+  if(!sharePages.length) return;
   try{
-    await navigator.share({files:[new File([shareCardBlob],shareCardFileName,{type:'image/png'})]});
+    await navigator.share({files:sharePages.map((p,i)=>new File([p.blob],shareFileName(i),{type:'image/png'}))});
   }catch(e){ /* 使用者取消分享，不用處理 */ }
 }
 
@@ -5166,8 +5346,114 @@ function closeShareCard(){
   closeModal('share-card-modal');
   const imgEl=document.getElementById('share-card-img');
   if(imgEl) imgEl.removeAttribute('src');
-  if(shareCardUrl){URL.revokeObjectURL(shareCardUrl);shareCardUrl=''}
-  shareCardBlob=null;
+  clearSharePages(0);
+}
+
+// ===== LAB NOTE：AI 整理心得（預覽／編輯／確認） =====
+// AI 只負責「挑重點、原文摘錄」，結果另存在 d.labNote，絕不會覆蓋原始心得 d.note。
+// API Key 放在 Supabase Edge Function（lab-note）的環境變數裡，前端完全碰不到。
+let labDraft=null; // {id, items:[{cat,excerpt,source,busy}], loading, error}
+
+function labItemsFromApi(list){
+  return (list||[]).map(x=>({cat:LAB_CATS.includes(x.category)?x.category:'整體感想',excerpt:x.excerpt||'',source:x.source||''}));
+}
+
+async function callLabNoteApi(payload){
+  if(!sb) throw new Error('目前是離線模式，無法使用 AI 整理');
+  const {data,error}=await sb.functions.invoke('lab-note',{body:payload});
+  if(error){
+    let msg='';
+    try{const j=await error.context.json();msg=j&&j.error||''}catch(e){}
+    if(!msg&&/not found|404|Failed to send|fetch/i.test(String(error.message))) msg='AI 服務尚未部署或連線失敗（需先部署 lab-note 函式）';
+    throw new Error(msg||error.message||'AI 整理失敗');
+  }
+  if(data&&data.error) throw new Error(data.error);
+  return data;
+}
+
+function openLabNote(){
+  const d=db.find(x=>String(x.id)===String(shareCardDramaId));
+  if(!d||isReadOnly) return;
+  if(!(d.note||'').trim()){alert('這部劇沒有筆記／心得，無法生成觀察紀錄');return}
+  const saved=d.labNote&&d.labNote.items&&d.labNote.items.length?d.labNote:null;
+  labDraft={id:d.id,items:saved?saved.items.map(x=>({cat:x.cat,excerpt:x.excerpt,source:x.source||''})):[],loading:false,error:'',stale:!!(saved&&saved.noteHash!==labHash(d.note))};
+  document.getElementById('lab-note-orig').textContent=d.note;
+  openModal('lab-note-modal');
+  renderLabEditor();
+  if(!saved) labGenerateAll();
+}
+
+function renderLabEditor(){
+  const box=document.getElementById('lab-note-items');
+  const st=document.getElementById('lab-note-status');
+  const L=labDraft;
+  if(!L) return;
+  if(L.loading){st.style.display='';st.style.color='#888';st.textContent='AI 正在從你的心得挑選重點…'}
+  else if(L.error){st.style.display='';st.style.color='#B91C1C';st.textContent=L.error}
+  else if(L.stale){st.style.display='';st.style.color='#B45309';st.textContent='原始心得在上次整理後有修改過，建議按「全部重新生成」。'}
+  else st.style.display='none';
+  box.innerHTML=L.items.map((it,i)=>`
+    <div class="lab-item" style="border:1px solid #E5E5F0;border-radius:12px;padding:.75rem;margin-bottom:.6rem">
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:.45rem;flex-wrap:wrap">
+        <select onchange="labSetCat(${i},this.value)" style="font-size:13px;padding:4px 8px;border:1px solid #DDD;border-radius:8px">${LAB_CATS.map(c=>`<option value="${c}"${c===it.cat?' selected':''}>${c}</option>`).join('')}</select>
+        <span style="flex:1"></span>
+        <button class="icon-btn" onclick="labRegenOne(${i})"${it.busy||L.loading?' disabled':''} style="font-size:12px"><i class="ti ti-refresh"></i> ${it.busy?'生成中…':'重新生成'}</button>
+        <button class="icon-btn" onclick="labRemove(${i})" style="font-size:12px"><i class="ti ti-trash"></i> 刪除</button>
+      </div>
+      <textarea oninput="labSetText(${i},this.value)" rows="3" style="width:100%;box-sizing:border-box;font-size:14px;line-height:1.6;padding:8px;border:1px solid #DDD;border-radius:8px;font-family:inherit">${esc(it.excerpt)}</textarea>
+      <details style="margin-top:.35rem"><summary style="font-size:12px;color:#888;cursor:pointer">對應的原文</summary><div style="font-size:12.5px;color:#666;line-height:1.6;background:#F8F8FB;border-radius:8px;padding:.5rem .6rem;margin-top:.3rem;white-space:pre-wrap;word-break:break-word">${it.source?esc(it.source):'（手動輸入，沒有對應原文）'}</div></details>
+    </div>`).join('')||(L.loading?'':'<div style="font-size:13px;color:#aaa;padding:.5rem 0">目前沒有內容，可以按「全部重新生成」或「手動新增」。</div>');
+}
+function labSetCat(i,v){if(labDraft&&labDraft.items[i]) labDraft.items[i].cat=v}
+function labSetText(i,v){if(labDraft&&labDraft.items[i]) labDraft.items[i].excerpt=v}
+function labRemove(i){if(!labDraft) return;labDraft.items.splice(i,1);renderLabEditor()}
+function labAddManual(){if(!labDraft) return;labDraft.items.push({cat:'整體感想',excerpt:'',source:''});renderLabEditor()}
+
+async function labGenerateAll(){
+  const L=labDraft;if(!L) return;
+  const d=db.find(x=>String(x.id)===String(L.id));if(!d) return;
+  L.loading=true;L.error='';L.stale=false;renderLabEditor();
+  try{
+    const res=await callLabNoteApi({mode:'all',name:d.name,note:d.note});
+    if(labDraft!==L) return;
+    L.items=labItemsFromApi(res.items);
+  }catch(e){L.error=e.message||'AI 整理失敗'}
+  L.loading=false;renderLabEditor();
+}
+
+async function labRegenOne(i){
+  const L=labDraft;if(!L||!L.items[i]) return;
+  const d=db.find(x=>String(x.id)===String(L.id));if(!d) return;
+  const it=L.items[i];
+  it.busy=true;L.error='';renderLabEditor();
+  try{
+    const res=await callLabNoteApi({mode:'one',name:d.name,note:d.note,category:it.cat,exclude:L.items.filter((_,j)=>j!==i).map(x=>x.source||x.excerpt)});
+    if(labDraft!==L) return;
+    const n=labItemsFromApi(res.items)[0];
+    if(n) L.items[i]=n; else it.busy=false;
+  }catch(e){L.error=e.message||'AI 整理失敗';it.busy=false}
+  renderLabEditor();
+}
+
+function labCancel(){labDraft=null;closeModal('lab-note-modal')}
+
+async function labConfirm(){
+  const L=labDraft;if(!L) return;
+  const d=db.find(x=>String(x.id)===String(L.id));if(!d) return;
+  const items=L.items.filter(x=>(x.excerpt||'').trim()).map(x=>({cat:x.cat,excerpt:x.excerpt.trim(),source:x.source||''}));
+  if(!items.length){alert('至少需要一則內容才能匯出');return}
+  d.labNote={items,noteHash:labHash(d.note),updatedAt:Date.now()};   // 獨立欄位，不動 d.note
+  save();
+  labDraft=null;closeModal('lab-note-modal');
+  try{
+    const cvs=drawLabPages(d,items);
+    const blobs=[];
+    for(const c of cvs) blobs.push(await canvasToBlob(c));
+    clearSharePages(1);
+    blobs.forEach(b=>sharePages.push({blob:b,url:URL.createObjectURL(b)}));
+    shareCardIdx=1;
+    renderSharePages();
+  }catch(e){alert('觀察紀錄圖片產生失敗：'+(e.message||e))}
 }
 
 function filterByGenre(g){
@@ -6128,7 +6414,7 @@ function renderActorWorksList(list, el, name){
       <div class="poster-placeholder" style="display:${d.poster?'none':'flex'}"><div class="ph-icon"><i class="ti ti-device-tv"></i></div><div class="ph-name">${esc(d.name)}</div>${d.orig?`<div class="ph-orig">${esc(d.orig)}</div>`:''}</div>
       <div class="poster-overlay">
         <div class="po-name">${nameLabel}</div>
-        <div class="po-score">${[hasRating(d)?'⭐ '+parseFloat(d.rating).toFixed(1):'',episodeLabel(d)].filter(Boolean).join(' · ')}</div>
+        <div class="po-score">${[toxStampHtml(d),episodeLabel(d)].filter(Boolean).join(' ')}</div>
         ${badge}
       </div>
     </div>`;
@@ -6988,17 +7274,39 @@ async function deleteMusicalActorRow(id){
   </div>
 </div>
 
-<!-- 電視劇分享卡片預覽：顯示產生好的 4:5 圖片，可儲存或呼叫手機分享選單 -->
+<!-- 電視劇分享卡片預覽：第 1 頁是分享卡片，確認過 LAB NOTE 後會多出「觀察紀錄」頁，可儲存或呼叫手機分享選單 -->
 <div class="modal-bg" id="share-card-modal" style="z-index:1500;background:rgba(0,0,0,.6)">
   <div class="modal" style="width:min(460px,95vw);padding:1.25rem">
     <div class="modal-title" style="margin-bottom:.75rem">分享卡片</div>
     <div id="share-card-status" style="font-size:12.5px;color:#888;margin-bottom:.6rem"></div>
+    <div id="share-card-tabs" style="display:none;gap:6px;flex-wrap:wrap;margin-bottom:.6rem"></div>
     <img id="share-card-img" alt="分享卡片預覽" style="width:100%;aspect-ratio:4/5;border-radius:10px;display:block;background:#f6f1e7;object-fit:contain">
     <div style="font-size:11.5px;color:#aaa;margin-top:.5rem">手機上也可以長按圖片直接儲存</div>
-    <div class="mfooter">
+    <div class="mfooter" style="flex-wrap:wrap">
       <button class="icon-btn" onclick="closeShareCard()">關閉</button>
+      <button class="icon-btn" id="share-card-lab" onclick="openLabNote()" style="display:none"><i class="ti ti-flask"></i> 加入觀察紀錄頁</button>
       <button class="icon-btn" id="share-card-share" onclick="shareCardNative()" style="display:none"><i class="ti ti-share"></i> 分享</button>
-      <button class="btn-primary" onclick="saveShareCard()"><i class="ti ti-download"></i> 儲存圖片</button>
+      <button class="icon-btn" id="share-card-saveall" onclick="saveAllSharePages()" style="display:none"><i class="ti ti-download"></i> 儲存全部</button>
+      <button class="btn-primary" onclick="saveShareCard()"><i class="ti ti-download"></i> 儲存此頁</button>
+    </div>
+  </div>
+</div>
+
+<!-- LAB NOTE：AI 從「筆記／心得」挑選原文摘錄，先預覽、可編輯／刪除／重新生成，確認後才匯出圖片。結果另存，不會覆蓋原始心得 -->
+<div class="modal-bg" id="lab-note-modal" style="z-index:1600;background:rgba(0,0,0,.6)">
+  <div class="modal" style="width:min(560px,95vw)">
+    <div class="modal-title" style="margin-bottom:.35rem">LAB NOTE｜AI 整理心得</div>
+    <div style="font-size:12.5px;color:#888;line-height:1.6;margin-bottom:.75rem">AI 只會從你的心得裡「原文摘錄」重點，不會改寫或加入新觀點。可以編輯、刪除、重新生成，確認後才會匯出圖片；原始心得不會被修改。</div>
+    <div id="lab-note-status" style="display:none;font-size:13px;font-weight:600;margin-bottom:.6rem"></div>
+    <div id="lab-note-items"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:.4rem 0 .6rem">
+      <button class="icon-btn" onclick="labGenerateAll()" style="font-size:12.5px"><i class="ti ti-refresh"></i> 全部重新生成</button>
+      <button class="icon-btn" onclick="labAddManual()" style="font-size:12.5px"><i class="ti ti-plus"></i> 手動新增一則</button>
+    </div>
+    <details><summary style="font-size:12.5px;color:#888;cursor:pointer">查看原始心得（唯讀）</summary><div id="lab-note-orig" style="font-size:13px;color:#555;line-height:1.7;background:#F8F8FB;border-radius:10px;padding:.7rem;margin-top:.4rem;white-space:pre-wrap;word-break:break-word"></div></details>
+    <div class="mfooter">
+      <button class="icon-btn" onclick="labCancel()">取消</button>
+      <button class="btn-primary" onclick="labConfirm()">確認並匯出</button>
     </div>
   </div>
 </div>
