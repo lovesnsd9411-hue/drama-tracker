@@ -845,6 +845,7 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
     <div id="detail-content"></div>
     <div class="mfooter">
       <button class="icon-btn" onclick="closeModal('detail-modal')">關閉</button>
+      <button class="icon-btn" id="det-share"><i class="ti ti-share"></i> 分享卡片</button>
       <button class="icon-btn" id="det-fav"><i class="ti ti-star"></i> 最愛</button>
       <button class="icon-btn" id="det-edit"><i class="ti ti-edit"></i> 編輯</button>
     </div>
@@ -4852,6 +4853,7 @@ function openDetail(id){
   if(isMusical){
     renderMusicalDetail(d);
     document.getElementById('det-edit').onclick=()=>{closeModal('detail-modal');openEdit(id)};
+    document.getElementById('det-share').style.display='none';
     const favBtn=document.getElementById('det-fav');
     favBtn.innerHTML=d.favorite?'<i class="ti ti-star-filled"></i> 取消最愛':'<i class="ti ti-star"></i> 設為最愛';
     favBtn.style.color=d.favorite?'#F59E0B':'';
@@ -4932,11 +4934,240 @@ function openDetail(id){
     ${watchLogHtml(d,'detail')}
     ${rel}`;
   document.getElementById('det-edit').onclick=()=>{closeModal('detail-modal');openEdit(id)};
+  const shareBtn=document.getElementById('det-share');
+  shareBtn.style.display='';
+  shareBtn.onclick=()=>openShareCard(id);
   const favBtn=document.getElementById('det-fav');
   favBtn.innerHTML=d.favorite?'<i class="ti ti-star-filled"></i> 取消最愛':'<i class="ti ti-star"></i> 設為最愛';
   favBtn.style.color=d.favorite?'#F59E0B':'';
   favBtn.onclick=()=>{toggleFavorite(id);openDetail(id);};
   openModal('detail-modal');
+}
+
+// ===== 電視劇分享卡片 =====
+// 一鍵把「目前這部劇」的基本資料畫成 4:5 圖片（1080×1350）：只放劇本身的資料，
+// 不含觀看心得、也不含演員／導演／編劇的其他作品。海報直接用這部劇已存的海報。
+let shareCardUrl='',shareCardBlob=null,shareCardFileName='';
+const SHARE_SANS="'Noto Sans TC','PingFang TC','Microsoft JhengHei','Apple SD Gothic Neo','Malgun Gothic','Noto Sans CJK TC',sans-serif";
+const SHARE_SERIF="'Noto Serif TC','Songti TC','PMingLiU','Noto Serif CJK TC',serif";
+
+function shareCardData(d){
+  const pick=(arr,single)=>arr&&arr.length?arr:(single?[single]:[]);
+  const genres=d.genres&&d.genres.length?d.genres:(d.genre?d.genre.split(',').map(g=>g.trim()).filter(Boolean):[]);
+  // 棄劇的評分章只寫「棄」；其餘用檔案裡存的分數，沒評分就顯示「—」
+  const score=d.status==='dropped'?'棄':(hasRating(d)?parseFloat(d.rating).toFixed(1):'—');
+  return {
+    name:d.name||'',orig:d.orig||'',score,genres,
+    platform:d.platform||'',air:d.airDate||'',episode:episodeLabel(d),
+    actors:d.actors||[],
+    directors:pick(d.directors,d.director),
+    writers:pick(d.writers,d.writer),
+    poster:posterSrc(d)
+  };
+}
+
+function loadShareImage(src){
+  const tryLoad=url=>new Promise(res=>{
+    const im=new Image();
+    im.crossOrigin='anonymous';
+    im.onload=()=>res(im);
+    im.onerror=()=>res(null);
+    im.src=url;
+  });
+  return (async()=>{
+    if(!src) return null;
+    let im=await tryLoad(src);
+    // 瀏覽器有時會拿先前「沒帶 CORS」的快取版本，失敗時換個網址再試一次
+    if(!im) im=await tryLoad(src+(src.includes('?')?'&':'?')+'sc=1');
+    return im;
+  })();
+}
+
+function shareWrap(ctx,text,maxW,maxLines){
+  const lines=[];let cur='';
+  for(const ch of String(text)){
+    if(ch==='\n'){lines.push(cur);cur='';continue}
+    if(cur&&ctx.measureText(cur+ch).width>maxW){lines.push(cur);cur=ch===' '?'':ch}
+    else cur+=ch;
+  }
+  if(cur) lines.push(cur);
+  if(lines.length>maxLines){
+    let last=lines[maxLines-1];
+    while(last&&ctx.measureText(last+'…').width>maxW) last=last.slice(0,-1);
+    lines.length=maxLines;
+    lines[maxLines-1]=last+'…';
+  }
+  return lines;
+}
+
+function shareRoundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+// 設計座標 720×900，放大 1.5 倍輸出成 1080×1350（4:5）
+function drawShareCard(data,posterImg){
+  const S=1.5,W=720,H=900,PAD=44;
+  const cv=document.createElement('canvas');
+  cv.width=W*S;cv.height=H*S;
+  const ctx=cv.getContext('2d');
+  ctx.scale(S,S);
+  ctx.textBaseline='alphabetic';
+  const INK='#2a2622',MUTED='#5e564b',ACCENT='#b5532f';
+
+  ctx.fillStyle='#f6f1e7';ctx.fillRect(0,0,W,H);
+
+  // --- 海報（2:3） ---
+  const px=PAD,py=48,pw=300,ph=450;
+  ctx.save();
+  shareRoundRect(ctx,px,py,pw,ph,6);ctx.clip();
+  ctx.fillStyle='#e2d9c6';ctx.fillRect(px,py,pw,ph);
+  if(posterImg){
+    const sc=Math.max(pw/posterImg.width,ph/posterImg.height);
+    const iw=posterImg.width*sc,ih=posterImg.height*sc;
+    ctx.drawImage(posterImg,px+(pw-iw)/2,py+(ph-ih)/2,iw,ih);
+  }else{
+    // 沒有海報：素色底＋劇名置中
+    ctx.fillStyle='#6b6255';ctx.textAlign='center';
+    ctx.font=`700 30px ${SHARE_SERIF}`;
+    const nl=shareWrap(ctx,data.name,pw-48,4);
+    let y=py+ph/2-(nl.length*40)/2+30;
+    nl.forEach(l=>{ctx.fillText(l,px+pw/2,y);y+=40});
+    if(data.orig){
+      ctx.font=`400 16px ${SHARE_SANS}`;
+      shareWrap(ctx,data.orig,pw-48,2).forEach(l=>{y+=4;ctx.fillText(l,px+pw/2,y+16);y+=22});
+    }
+    ctx.textAlign='left';
+  }
+  ctx.restore();
+
+  // --- 右欄：評分章 → 劇名/原文名 → 類型 ---
+  const rx=px+pw+36,rw=W-PAD-rx;
+  const cx=rx+4+90,cy=py+4+90;
+  ctx.save();
+  ctx.translate(cx,cy);ctx.rotate(-8*Math.PI/180);
+  ctx.strokeStyle=ACCENT;ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(0,0,88.5,0,Math.PI*2);ctx.stroke();
+  ctx.fillStyle=ACCENT;ctx.textAlign='center';
+  ctx.font=`700 56px ${SHARE_SANS}`;
+  ctx.fillText(data.score,0,14);
+  ctx.font=`400 14px ${SHARE_SANS}`;
+  ctx.fillText('評 分',0,42);
+  ctx.restore();
+  ctx.textAlign='left';
+
+  let y=py+4+180+6+14;           // 章底部下方
+  ctx.fillStyle=INK;
+  ctx.font=`700 40px ${SHARE_SERIF}`;
+  const tl=shareWrap(ctx,data.name,rw,3);
+  y+=34;
+  tl.forEach(l=>{ctx.fillText(l,rx,y);y+=50});
+  y-=50;
+  if(data.orig){
+    ctx.fillStyle=MUTED;ctx.font=`400 17px ${SHARE_SANS}`;
+    y+=12;
+    shareWrap(ctx,data.orig,rw,2).forEach(l=>{y+=24;ctx.fillText(l,rx,y)});
+  }
+  // 類型標籤（一列排不下就換行，超出海報底部就不畫）
+  ctx.font=`400 15px ${SHARE_SANS}`;
+  let gx=rx,gy=y+18;
+  const chipH=32;
+  data.genres.slice(0,8).forEach(g=>{
+    const w=Math.ceil(ctx.measureText(g).width)+28;
+    if(gx+w>rx+rw){gx=rx;gy+=chipH+8}
+    if(gy+chipH>py+ph) return;
+    ctx.fillStyle='#e9e1d0';shareRoundRect(ctx,gx,gy,w,chipH,8);ctx.fill();
+    ctx.fillStyle=INK;ctx.fillText(g,gx+14,gy+21);
+    gx+=w+8;
+  });
+
+  // --- 分隔線 ---
+  y=py+ph+30;
+  ctx.fillStyle='#d6ccb8';ctx.fillRect(PAD,y,W-PAD*2,1);
+
+  // --- 平台／播出日期／集數 ---
+  y+=31;
+  const colW=(W-PAD*2-48)/3;
+  [['播出平台',data.platform],['播出日期',data.air],['集數',data.episode]].forEach((it,i)=>{
+    const x=PAD+i*(colW+24);
+    ctx.fillStyle=MUTED;ctx.font=`400 14px ${SHARE_SANS}`;ctx.fillText(it[0],x,y+14);
+    ctx.fillStyle=INK;ctx.font=`500 20px ${SHARE_SANS}`;
+    let v=it[1]||'—';
+    while(v.length>1&&ctx.measureText(v).width>colW) v=v.slice(0,-1);
+    ctx.fillText(v,x,y+44);
+  });
+  y+=44+30;
+
+  // --- 演員 → 導演 → 編劇 ---
+  const rows=[['演員',data.actors.join('、'),3],['導演',data.directors.join('、'),2],['編劇',data.writers.join('、'),2]];
+  rows.forEach(r=>{
+    if(!r[1]) return;
+    ctx.fillStyle=MUTED;ctx.font=`400 14px ${SHARE_SANS}`;ctx.fillText(r[0],PAD,y+19);
+    ctx.fillStyle=INK;ctx.font=`400 18px ${SHARE_SANS}`;
+    const ls=shareWrap(ctx,r[1],W-PAD*2-76,r[2]);
+    ls.forEach((l,i)=>ctx.fillText(l,PAD+76,y+19+i*29));
+    y+=ls.length*29+16;
+  });
+  return cv;
+}
+
+function canvasToBlob(cv){
+  return new Promise((res,rej)=>{
+    try{cv.toBlob(b=>b?res(b):rej(new Error('toBlob empty')),'image/png')}catch(e){rej(e)}
+  });
+}
+
+async function openShareCard(id){
+  const d=db.find(x=>String(x.id)===String(id));
+  if(!d||d.category==='musical') return;
+  const data=shareCardData(d);
+  const statusEl=document.getElementById('share-card-status');
+  const imgEl=document.getElementById('share-card-img');
+  statusEl.textContent='卡片產生中…';statusEl.style.display='';
+  imgEl.style.visibility='hidden';
+  openModal('share-card-modal');
+  let poster=await loadShareImage(data.poster);
+  let blob;
+  try{
+    blob=await canvasToBlob(drawShareCard(data,poster));
+  }catch(e){
+    // 海報來源不允許跨網域讀取時，畫布會被標記為污染、無法輸出：改用無海報版本
+    blob=await canvasToBlob(drawShareCard(data,null));
+    statusEl.textContent='這張海報無法嵌入圖片，已改用文字版海報';
+  }
+  if(shareCardUrl) URL.revokeObjectURL(shareCardUrl);
+  shareCardBlob=blob;
+  shareCardUrl=URL.createObjectURL(blob);
+  shareCardFileName=(d.name||'drama').replace(/[\\/:*?"<>|]/g,'_')+'-分享卡片.png';
+  imgEl.src=shareCardUrl;imgEl.style.visibility='visible';
+  if(!/無法嵌入/.test(statusEl.textContent)) statusEl.style.display='none';
+  const canShare=!!(navigator.canShare&&navigator.canShare({files:[new File([blob],shareCardFileName,{type:'image/png'})]}));
+  document.getElementById('share-card-share').style.display=canShare?'':'none';
+}
+
+function saveShareCard(){
+  if(!shareCardUrl) return;
+  const a=document.createElement('a');
+  a.href=shareCardUrl;a.download=shareCardFileName;
+  document.body.appendChild(a);a.click();a.remove();
+}
+
+async function shareCardNative(){
+  if(!shareCardBlob) return;
+  try{
+    await navigator.share({files:[new File([shareCardBlob],shareCardFileName,{type:'image/png'})]});
+  }catch(e){ /* 使用者取消分享，不用處理 */ }
+}
+
+function closeShareCard(){
+  closeModal('share-card-modal');
+  const imgEl=document.getElementById('share-card-img');
+  if(imgEl) imgEl.removeAttribute('src');
+  if(shareCardUrl){URL.revokeObjectURL(shareCardUrl);shareCardUrl=''}
+  shareCardBlob=null;
 }
 
 function filterByGenre(g){
@@ -6753,6 +6984,21 @@ async function deleteMusicalActorRow(id){
     <div class="mfooter">
       <button class="icon-btn" onclick="closeActorEditModal()">取消</button>
       <button class="btn-primary" onclick="submitActorEdit()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 電視劇分享卡片預覽：顯示產生好的 4:5 圖片，可儲存或呼叫手機分享選單 -->
+<div class="modal-bg" id="share-card-modal" style="z-index:1500;background:rgba(0,0,0,.6)">
+  <div class="modal" style="width:min(460px,95vw);padding:1.25rem">
+    <div class="modal-title" style="margin-bottom:.75rem">分享卡片</div>
+    <div id="share-card-status" style="font-size:12.5px;color:#888;margin-bottom:.6rem"></div>
+    <img id="share-card-img" alt="分享卡片預覽" style="width:100%;aspect-ratio:4/5;border-radius:10px;display:block;background:#f6f1e7;object-fit:contain">
+    <div style="font-size:11.5px;color:#aaa;margin-top:.5rem">手機上也可以長按圖片直接儲存</div>
+    <div class="mfooter">
+      <button class="icon-btn" onclick="closeShareCard()">關閉</button>
+      <button class="icon-btn" id="share-card-share" onclick="shareCardNative()" style="display:none"><i class="ti ti-share"></i> 分享</button>
+      <button class="btn-primary" onclick="saveShareCard()"><i class="ti ti-download"></i> 儲存圖片</button>
     </div>
   </div>
 </div>
