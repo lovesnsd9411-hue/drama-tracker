@@ -846,6 +846,7 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
     <div id="detail-content"></div>
     <div class="mfooter">
       <button class="icon-btn" onclick="closeModal('detail-modal')">關閉</button>
+      <button class="icon-btn" id="det-typo" style="display:none"><i class="ti ti-spell-check"></i> 檢查錯字</button>
       <button class="icon-btn" id="det-share"><i class="ti ti-share"></i> 分享卡片</button>
       <button class="icon-btn" id="det-fav"><i class="ti ti-star"></i> 最愛</button>
       <button class="icon-btn" id="det-edit"><i class="ti ti-edit"></i> 編輯</button>
@@ -4855,6 +4856,7 @@ function openDetail(id){
     renderMusicalDetail(d);
     document.getElementById('det-edit').onclick=()=>{closeModal('detail-modal');openEdit(id)};
     document.getElementById('det-share').style.display='none';
+    document.getElementById('det-typo').style.display='none';
     const favBtn=document.getElementById('det-fav');
     favBtn.innerHTML=d.favorite?'<i class="ti ti-star-filled"></i> 取消最愛':'<i class="ti ti-star"></i> 設為最愛';
     favBtn.style.color=d.favorite?'#F59E0B':'';
@@ -4938,6 +4940,9 @@ function openDetail(id){
   const shareBtn=document.getElementById('det-share');
   shareBtn.style.display='';
   shareBtn.onclick=()=>openShareCard(id);
+  const typoBtn=document.getElementById('det-typo');
+  typoBtn.style.display=(!isReadOnly&&(d.note||'').trim())?'':'none';
+  typoBtn.onclick=()=>labTypoCheck(id);
   const favBtn=document.getElementById('det-fav');
   favBtn.innerHTML=d.favorite?'<i class="ti ti-star-filled"></i> 取消最愛':'<i class="ti ti-star"></i> 設為最愛';
   favBtn.style.color=d.favorite?'#F59E0B':'';
@@ -5545,9 +5550,13 @@ function typoApplyToText(text,f){
   return text;
 }
 
-async function labTypoCheck(){
-  const L=labDraft;if(!L) return;
-  const d=db.find(x=>String(x.id)===String(L.id));if(!d) return;
+const typoFlags={aiDown:false};   // 從詳情頁直接檢查時（沒開 LAB NOTE 編輯器）用的 AI 狀態
+async function labTypoCheck(id){
+  // 可以從 LAB NOTE 編輯器呼叫（不帶參數），也可以從劇集詳情頁直接呼叫（帶 id）
+  if(id===undefined&&labDraft) id=labDraft.id;
+  const d=db.find(x=>String(x.id)===String(id));if(!d) return;
+  if(!(d.note||'').trim()){alert('這部劇沒有筆記／心得可以檢查');return}
+  const L=(labDraft&&String(labDraft.id)===String(d.id))?labDraft:typoFlags;
   typoState={id:d.id,fixes:[],notice:'',loading:true};
   openModal('typo-modal');renderTypo();
   const note=d.note||'';
@@ -5623,6 +5632,8 @@ function typoApply(){
   }
   save();
   typoState=null;closeModal('typo-modal');
+  const dm=document.getElementById('detail-modal');
+  if(dm&&dm.classList.contains('open')&&typeof openDetail==='function') openDetail(d.id);   // 詳情頁上的心得也跟著更新
 }
 
 function labCancel(){labDraft=null;closeModal('lab-note-modal')}
