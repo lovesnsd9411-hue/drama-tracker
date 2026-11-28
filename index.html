@@ -5514,6 +5514,117 @@ async function labRegenOne(i){
   renderLabEditor();
 }
 
+// ===== 錯字檢查（先標示、經確認才修改；修改時同步更新原始心得與 AI 整理文字） =====
+// 內建清單：只收「幾乎不會有爭議」的錯字，AI 可用時會再做更完整的檢查。
+const TYPO_DICT=[['己經','已經'],['以經','已經'],['因該','應該'],['甚致','甚至'],['在加上','再加上'],['在次','再次'],['演枝','演技'],['劇清','劇情'],['ㄧ','一'],['既使','即使'],['孰悉','熟悉'],['凖備','準備']];
+let typoState=null; // {id, fixes:[{idx,wrong,right,reason,checked}], notice}
+
+function typoLocal(note){
+  const out=[];
+  TYPO_DICT.forEach(([w,r])=>{let i=-1;while((i=note.indexOf(w,i+1))>=0) out.push({idx:i,wrong:w,right:r,reason:'常見錯別字'})});
+  const re=/([的了很就也都])\1/g;let m;
+  while((m=re.exec(note))) out.push({idx:m.index,wrong:m[0],right:m[1],reason:'重複字'});
+  return out;
+}
+// 把 wrong→right 拆成「前後相同的上下文」和「真正被改的字」
+function typoSplit(f){
+  let p=0;while(p<f.wrong.length&&p<f.right.length&&f.wrong[p]===f.right[p]) p++;
+  let q=0;while(q<f.wrong.length-p&&q<f.right.length-p&&f.wrong[f.wrong.length-1-q]===f.right[f.right.length-1-q]) q++;
+  return {ctxL:f.wrong.slice(0,p),core:f.wrong.slice(p,f.wrong.length-q),rcore:f.right.slice(p,f.right.length-q),ctxR:f.wrong.slice(f.wrong.length-q),p,q};
+}
+// 在 AI 整理的摘錄裡套用同一個修正（摘錄可能只含上下文的一部分，所以由長到短試）
+function typoApplyToText(text,f){
+  if(!text) return text;
+  const t=typoSplit(f);
+  const tries=[[t.ctxL,t.ctxR],[t.ctxL.slice(-2),t.ctxR.slice(0,2)],[t.ctxL.slice(-1),t.ctxR.slice(0,1)],['','']];
+  for(const [l,r] of tries){
+    const pat=l+t.core+r;
+    if(pat.length<2||!text.includes(pat)) continue;
+    return text.split(pat).join(l+t.rcore+r);
+  }
+  return text;
+}
+
+async function labTypoCheck(){
+  const L=labDraft;if(!L) return;
+  const d=db.find(x=>String(x.id)===String(L.id));if(!d) return;
+  typoState={id:d.id,fixes:[],notice:'',loading:true};
+  openModal('typo-modal');renderTypo();
+  const note=d.note||'';
+  let fixes=null;
+  if(!L.aiDown){
+    try{
+      const res=await callLabNoteApi({mode:'typo',name:d.name,note});
+      fixes=(res.fixes||[]).map(f=>({idx:note.indexOf(f.wrong),wrong:f.wrong,right:f.right,reason:f.reason||''})).filter(f=>f.idx>=0&&f.wrong!==f.right);
+    }catch(e){L.aiDown=true;typoState.notice='目前用「內建常見錯字清單」檢查（AI 未啟用：'+(e.message||'失敗')+'），只能抓到比較明顯的錯字。'}
+  }else typoState.notice='目前用「內建常見錯字清單」檢查，只能抓到比較明顯的錯字。';
+  if(!fixes) fixes=typoLocal(note);
+  fixes.sort((a,b)=>a.idx-b.idx);
+  // 重疊的只留第一個，避免同一段被改兩次
+  const clean=[];let end=-1;
+  fixes.forEach(f=>{if(f.idx>=end){clean.push({...f,checked:true});end=f.idx+f.wrong.length}});
+  typoState.fixes=clean;typoState.loading=false;
+  renderTypo();
+}
+
+function renderTypo(){
+  const T=typoState;if(!T) return;
+  const d=db.find(x=>String(x.id)===String(T.id));
+  const note=(d&&d.note)||'';
+  const st=document.getElementById('typo-status');
+  if(T.loading){st.style.display='';st.style.color='#888';st.textContent='檢查中…'}
+  else if(T.notice){st.style.display='';st.style.color='#888';st.textContent=T.notice}
+  else st.style.display='none';
+  // 原文：只把可能錯的字標出來（反白），其餘照原樣顯示
+  let html='',pos=0;
+  T.fixes.forEach((f,i)=>{
+    const t=typoSplit(f);
+    let a=f.idx+t.p,b=f.idx+f.wrong.length-t.q;
+    if(a>=b){a=f.idx;b=f.idx+f.wrong.length}
+    if(a<pos) return;
+    html+=esc(note.slice(pos,a))+`<mark style="background:${f.checked?'#FDE68A':'#E5E7EB'};border-radius:3px;padding:0 1px">${esc(note.slice(a,b))}</mark><sup style="color:#B45309;font-size:10px">${i+1}</sup>`;
+    pos=b;
+  });
+  html+=esc(note.slice(pos));
+  document.getElementById('typo-note').innerHTML=T.loading?'':html;
+  const list=document.getElementById('typo-list');
+  list.innerHTML=T.fixes.length?T.fixes.map((f,i)=>{
+    const t=typoSplit(f);
+    const diff=`${esc(t.ctxL)}<span style="background:#FEE2E2;color:#B91C1C;text-decoration:line-through">${esc(t.core)||'∅'}</span><span style="background:#DCFCE7;color:#166534">${esc(t.rcore)||'∅'}</span>${esc(t.ctxR)}`;
+    return `<label style="display:flex;gap:8px;align-items:flex-start;padding:.45rem .2rem;border-top:1px solid #EEE;font-size:13.5px;line-height:1.6;cursor:pointer"><input type="checkbox" ${f.checked?'checked':''} onchange="typoToggle(${i},this.checked)" style="margin-top:4px"><span><b style="color:#B45309">${i+1}.</b> ${diff} <span style="color:#999;font-size:12px">${esc(f.reason||'')}</span></span></label>`;
+  }).join(''):(T.loading?'':'<div style="font-size:13.5px;color:#166534;padding:.4rem 0">沒有發現錯字 👍</div>');
+  const n=T.fixes.filter(f=>f.checked).length;
+  const btn=document.getElementById('typo-confirm');
+  btn.textContent=n?`確認更改（${n} 處）`:'確認更改';
+  btn.disabled=!n||T.loading;btn.style.opacity=btn.disabled?.5:1;
+}
+function typoToggle(i,v){if(typoState&&typoState.fixes[i]){typoState.fixes[i].checked=v;renderTypo()}}
+function typoCancel(){typoState=null;closeModal('typo-modal')}
+
+// 確認後才真的修改：原始心得 d.note ＋ AI 整理的文字（編輯器草稿與已儲存的 labNote）一起改
+function typoApply(){
+  const T=typoState;if(!T) return;
+  const d=db.find(x=>String(x.id)===String(T.id));if(!d) return;
+  const picked=T.fixes.filter(f=>f.checked&&(d.note||'').substr(f.idx,f.wrong.length)===f.wrong);
+  if(!picked.length){typoCancel();return}
+  let note=d.note;
+  picked.slice().sort((a,b)=>b.idx-a.idx).forEach(f=>{note=note.slice(0,f.idx)+f.right+note.slice(f.idx+f.wrong.length)});
+  const fixAll=t=>picked.reduce((x,f)=>typoApplyToText(x,f),t||'');
+  d.note=note;
+  if(d.labNote&&d.labNote.items){
+    d.labNote.items=d.labNote.items.map(x=>({...x,excerpt:fixAll(x.excerpt),source:fixAll(x.source)}));
+    d.labNote.noteHash=labHash(note);   // 原文改過了，同步更新比對值，避免誤報「原始心得已修改」
+  }
+  if(labDraft&&String(labDraft.id)===String(d.id)){
+    labDraft.items.forEach(it=>{it.excerpt=fixAll(it.excerpt);it.source=fixAll(it.source)});
+    labDraft.stale=false;
+    document.getElementById('lab-note-orig').textContent=d.note;
+    renderLabEditor();
+  }
+  save();
+  typoState=null;closeModal('typo-modal');
+}
+
 function labCancel(){labDraft=null;closeModal('lab-note-modal')}
 
 async function labConfirm(){
@@ -7382,11 +7493,27 @@ async function deleteMusicalActorRow(id){
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:.4rem 0 .6rem">
       <button class="icon-btn" onclick="labGenerateAll()" style="font-size:12.5px"><i class="ti ti-refresh"></i> 全部重新生成</button>
       <button class="icon-btn" onclick="labAddManual()" style="font-size:12.5px"><i class="ti ti-plus"></i> 手動新增一則</button>
+      <button class="icon-btn" onclick="labTypoCheck()" style="font-size:12.5px"><i class="ti ti-spell-check"></i> 檢查錯字</button>
     </div>
     <details><summary style="font-size:12.5px;color:#888;cursor:pointer">查看原始心得（唯讀）</summary><div id="lab-note-orig" style="font-size:13px;color:#555;line-height:1.7;background:#F8F8FB;border-radius:10px;padding:.7rem;margin-top:.4rem;white-space:pre-wrap;word-break:break-word"></div></details>
     <div class="mfooter">
       <button class="icon-btn" onclick="labCancel()">取消</button>
       <button class="btn-primary" onclick="labConfirm()">確認並匯出</button>
+    </div>
+  </div>
+</div>
+
+<!-- 錯字檢查：只標示可能的錯字並詢問，使用者按「確認更改」後才會一次改掉（同步更新原始心得與 AI 整理文字） -->
+<div class="modal-bg" id="typo-modal" style="z-index:1700;background:rgba(0,0,0,.6)">
+  <div class="modal" style="width:min(560px,95vw)">
+    <div class="modal-title" style="margin-bottom:.35rem">檢查錯字</div>
+    <div style="font-size:12.5px;color:#888;line-height:1.6;margin-bottom:.75rem">下面只是標出可能的錯字，<b>目前沒有改動任何內容</b>。你確認後按「確認更改」，才會一次改掉，並同步更新原始心得與 AI 整理的文字。不想改的可以取消勾選。</div>
+    <div id="typo-status" style="display:none;font-size:13px;margin-bottom:.6rem"></div>
+    <div id="typo-note" style="font-size:14px;line-height:1.9;background:#F8F8FB;border-radius:10px;padding:.7rem;margin-bottom:.7rem;white-space:pre-wrap;word-break:break-word;max-height:30vh;overflow:auto"></div>
+    <div id="typo-list"></div>
+    <div class="mfooter">
+      <button class="icon-btn" onclick="typoCancel()">取消</button>
+      <button class="btn-primary" id="typo-confirm" onclick="typoApply()">確認更改</button>
     </div>
   </div>
 </div>

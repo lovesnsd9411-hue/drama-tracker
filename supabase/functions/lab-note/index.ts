@@ -40,7 +40,7 @@ const SYSTEM = `你是「原文摘錄整理員」，不是影評寫手。使用�
 7. 只輸出 JSON，不要任何其他文字：{"items":[{"category":"演技","source":"…","excerpt":"…"}]}`;
 
 // 使用 Google Gemini 的免費額度（在 Google AI Studio 申請金鑰，不需要信用卡）。
-async function askModel(userContent: string): Promise<string> {
+async function askModel(userContent: string, system: string = SYSTEM): Promise<string> {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new Error("伺服器尚未設定 GEMINI_API_KEY");
   const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
@@ -48,7 +48,7 @@ async function askModel(userContent: string): Promise<string> {
     method: "POST",
     headers: { "x-goog-api-key": key, "content-type": "application/json" },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
+      systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: userContent }] }],
       generationConfig: { temperature: 0.2, responseMimeType: "application/json", maxOutputTokens: 2000 },
     }),
@@ -83,6 +83,36 @@ function validate(items: ReturnType<typeof parseItems>, note: string) {
   }).map((it) => ({ category: it.category, source: it.source.trim(), excerpt: it.excerpt.trim() }));
 }
 
+// ---- 錯字檢查：只「標出」可能的錯字，不改寫。前端會先給使用者確認，確認後才真的修改 ----
+const TYPO_SYSTEM = `你是「錯字檢查員」，不是編輯。使用者會給你一段電視劇的個人觀後心得，請只找出「錯別字」並標示，不要修改文章。
+
+規則（非常重要）：
+1. 只抓：錯別字、同音／形近的錯字、漏字、多字、明顯的重複字、注音符號誤用（例如「ㄧ」應為「一」）。
+2. 不要動：口語、吐槽、語助詞、網路用語、刻意的誇張寫法、標點風格、韓文／英文／人名／劇名、用詞偏好、文法風格。拿不準的就不要列。
+3. wrong 必須是心得裡「逐字」出現的片段，要包含錯字前後各 2～4 個字的上下文，並且在全文中只出現一次；right 是同一片段改正後的樣子。兩者只能差在被改的那幾個字，其餘必須完全相同。
+4. reason 用 10 字以內說明（例如「同音錯字」「漏字」「重複字」）。
+5. 沒有錯字就回傳空陣列。
+6. 只輸出 JSON，不要任何其他文字：{"fixes":[{"wrong":"…","right":"…","reason":"…"}]}`;
+
+function validateFixes(fixes: unknown, note: string) {
+  if (!Array.isArray(fixes)) return [];
+  const out: Array<{ wrong: string; right: string; reason: string }> = [];
+  for (const f of fixes as Array<Record<string, unknown>>) {
+    if (!f || typeof f.wrong !== "string" || typeof f.right !== "string") continue;
+    const wrong = f.wrong, right = f.right;
+    if (!wrong || wrong === right || wrong.length > 40 || right.length > 44) continue;
+    if (note.split(wrong).length - 1 !== 1) continue;            // 必須在原文中出現且只出現一次
+    // 只准小幅修改：頭尾相同的部分之外，被改動的字不能超過 4 個
+    let p = 0;
+    while (p < wrong.length && p < right.length && wrong[p] === right[p]) p++;
+    let q = 0;
+    while (q < wrong.length - p && q < right.length - p && wrong[wrong.length - 1 - q] === right[right.length - 1 - q]) q++;
+    if (wrong.length - p - q > 4 || right.length - p - q > 4) continue;
+    out.push({ wrong, right, reason: typeof f.reason === "string" ? f.reason.slice(0, 20) : "" });
+  }
+  return out.slice(0, 30);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -98,6 +128,14 @@ Deno.serve(async (req) => {
     if (!note.trim()) return json({ error: "這部劇沒有心得內容" }, 400);
     const name = String(body.name ?? "").slice(0, 100);
     const one = body.mode === "one";
+
+    if (body.mode === "typo") {
+      const raw = await askModel(`【心得全文】\n${note}`, TYPO_SYSTEM);
+      const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+      let parsed: { fixes?: unknown } = {};
+      try { parsed = JSON.parse(raw.slice(a, b + 1)); } catch { /* 解析失敗就當作沒有 */ }
+      return json({ fixes: validateFixes(parsed.fixes, note) });
+    }
 
     let ask = `作品：${name}\n\n【心得全文】\n${note}\n\n`;
     if (one) {
