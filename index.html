@@ -5521,7 +5521,7 @@ async function labRegenOne(i){
 
 // ===== 錯字檢查（先標示、經確認才修改；修改時同步更新原始心得與 AI 整理文字） =====
 // 內建清單：只收「幾乎不會有爭議」的錯字，AI 可用時會再做更完整的檢查。
-const TYPO_DICT=[['己經','已經'],['以經','已經'],['因該','應該'],['甚致','甚至'],['在加上','再加上'],['在次','再次'],['演枝','演技'],['劇清','劇情'],['ㄧ','一'],['既使','即使'],['孰悉','熟悉'],['凖備','準備']];
+const TYPO_DICT=[['局情','劇情'],['劇請','劇情'],['劇晴','劇情'],['演計','演技'],['演伎','演技'],['角式','角色'],['己經','已經'],['以經','已經'],['因該','應該'],['甚致','甚至'],['在加上','再加上'],['在次','再次'],['演枝','演技'],['劇清','劇情'],['ㄧ','一'],['既使','即使'],['孰悉','熟悉'],['凖備','準備']];
 let typoState=null; // {id, fixes:[{idx,wrong,right,reason,checked}], notice}
 
 function typoLocal(note){
@@ -5529,6 +5529,9 @@ function typoLocal(note){
   TYPO_DICT.forEach(([w,r])=>{let i=-1;while((i=note.indexOf(w,i+1))>=0) out.push({idx:i,wrong:w,right:r,reason:'常見錯別字'})});
   const re=/([的了很就也都])\1/g;let m;
   while((m=re.exec(note))) out.push({idx:m.index,wrong:m[0],right:m[1],reason:'重複字'});
+  // 「動詞＋的＋程度」多半應寫成「得」（不一定，所以預設不勾選，由你決定）
+  const re2=/(演|看|寫|拍|唱|跳|哭|笑|說|講|做|跑|打|長|玩|吃|睡)的(很|太|真|超|非常|特別|蠻|滿|好|不錯|棒|爛)/g;
+  while((m=re2.exec(note))) out.push({idx:m.index,wrong:m[0],right:m[1]+'得'+m[2],reason:'動詞後面通常用「得」',kind:'maybe'});
   return out;
 }
 // 把 wrong→right 拆成「前後相同的上下文」和「真正被改的字」
@@ -5564,14 +5567,15 @@ async function labTypoCheck(id){
   if(!L.aiDown){
     try{
       const res=await callLabNoteApi({mode:'typo',name:d.name,note});
-      fixes=(res.fixes||[]).map(f=>({idx:note.indexOf(f.wrong),wrong:f.wrong,right:f.right,reason:f.reason||''})).filter(f=>f.idx>=0&&f.wrong!==f.right);
+      fixes=(res.fixes||[]).map(f=>({idx:note.indexOf(f.wrong),wrong:f.wrong,right:f.right,reason:f.reason||'',kind:f.kind==='unclear'?'unclear':'typo'})).filter(f=>f.idx>=0&&f.wrong!==f.right);
+      typoState.notice='ai';
     }catch(e){L.aiDown=true;typoState.notice='目前用「內建常見錯字清單」檢查（AI 未啟用：'+(e.message||'失敗')+'），只能抓到比較明顯的錯字。'}
   }else typoState.notice='目前用「內建常見錯字清單」檢查，只能抓到比較明顯的錯字。';
   if(!fixes) fixes=typoLocal(note);
   fixes.sort((a,b)=>a.idx-b.idx);
   // 重疊的只留第一個，避免同一段被改兩次
   const clean=[];let end=-1;
-  fixes.forEach(f=>{if(f.idx>=end){clean.push({...f,checked:true});end=f.idx+f.wrong.length}});
+  fixes.forEach(f=>{if(f.idx>=end){clean.push({...f,checked:(f.kind||'typo')==='typo'});end=f.idx+f.wrong.length}});
   typoState.fixes=clean;typoState.loading=false;
   renderTypo();
 }
@@ -5582,7 +5586,8 @@ function renderTypo(){
   const note=(d&&d.note)||'';
   const st=document.getElementById('typo-status');
   if(T.loading){st.style.display='';st.style.color='#888';st.textContent='檢查中…'}
-  else if(T.notice){st.style.display='';st.style.color='#888';st.textContent=T.notice}
+  else if(T.notice==='ai'){st.style.display='';st.style.color='#166534';st.textContent='已用 AI 檢查錯字與不通順的地方。「不通順」只是建議，預設不勾選，要改請自己勾選。'}
+  else if(T.notice){st.style.display='';st.style.color='#B45309';st.textContent=T.notice}
   else st.style.display='none';
   // 原文：只把可能錯的字標出來（反白），其餘照原樣顯示
   let html='',pos=0;
@@ -5591,7 +5596,7 @@ function renderTypo(){
     let a=f.idx+t.p,b=f.idx+f.wrong.length-t.q;
     if(a>=b){a=f.idx;b=f.idx+f.wrong.length}
     if(a<pos) return;
-    html+=esc(note.slice(pos,a))+`<mark style="background:${f.checked?'#FDE68A':'#E5E7EB'};border-radius:3px;padding:0 1px">${esc(note.slice(a,b))}</mark><sup style="color:#B45309;font-size:10px">${i+1}</sup>`;
+    html+=esc(note.slice(pos,a))+`<mark style="background:${f.kind==='unclear'?(f.checked?'#FDBA74':'#FED7AA'):(f.checked?'#FDE68A':'#E5E7EB')};border-radius:3px;padding:0 1px">${esc(note.slice(a,b))}</mark><sup style="color:#B45309;font-size:10px">${i+1}</sup>`;
     pos=b;
   });
   html+=esc(note.slice(pos));
@@ -5600,8 +5605,8 @@ function renderTypo(){
   list.innerHTML=T.fixes.length?T.fixes.map((f,i)=>{
     const t=typoSplit(f);
     const diff=`${esc(t.ctxL)}<span style="background:#FEE2E2;color:#B91C1C;text-decoration:line-through">${esc(t.core)||'∅'}</span><span style="background:#DCFCE7;color:#166534">${esc(t.rcore)||'∅'}</span>${esc(t.ctxR)}`;
-    return `<label style="display:flex;gap:8px;align-items:flex-start;padding:.45rem .2rem;border-top:1px solid #EEE;font-size:13.5px;line-height:1.6;cursor:pointer"><input type="checkbox" ${f.checked?'checked':''} onchange="typoToggle(${i},this.checked)" style="margin-top:4px"><span><b style="color:#B45309">${i+1}.</b> ${diff} <span style="color:#999;font-size:12px">${esc(f.reason||'')}</span></span></label>`;
-  }).join(''):(T.loading?'':'<div style="font-size:13.5px;color:#166534;padding:.4rem 0">沒有發現錯字 👍</div>');
+    return `<label style="display:flex;gap:8px;align-items:flex-start;padding:.45rem .2rem;border-top:1px solid #EEE;font-size:13.5px;line-height:1.6;cursor:pointer"><input type="checkbox" ${f.checked?'checked':''} onchange="typoToggle(${i},this.checked)" style="margin-top:4px"><span><b style="color:#B45309">${i+1}.</b> ${f.kind==='unclear'?'<span style="font-size:11px;background:#FFEDD5;color:#C2410C;border-radius:4px;padding:1px 5px">不通順</span> ':(f.kind==='maybe'?'<span style="font-size:11px;background:#F3F4F6;color:#555;border-radius:4px;padding:1px 5px">可能</span> ':'')}${diff} <span style="color:#999;font-size:12px">${esc(f.reason||'')}</span></span></label>`;
+  }).join(''):(T.loading?'':(T.notice==='ai'?'<div style="font-size:13.5px;color:#166534;padding:.4rem 0">AI 沒有發現錯字或不通順的地方 👍</div>':'<div style="font-size:13.5px;color:#166534;padding:.4rem 0">內建清單沒有發現錯字 👍（內建清單只認得常見錯字，抓不到同音字、打錯字和不通順的句子，這些需要啟用 AI）</div>'));
   const n=T.fixes.filter(f=>f.checked).length;
   const btn=document.getElementById('typo-confirm');
   btn.textContent=n?`確認更改（${n} 處）`:'確認更改';

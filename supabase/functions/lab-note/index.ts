@@ -83,34 +83,40 @@ function validate(items: ReturnType<typeof parseItems>, note: string) {
   }).map((it) => ({ category: it.category, source: it.source.trim(), excerpt: it.excerpt.trim() }));
 }
 
-// ---- 錯字檢查：只「標出」可能的錯字，不改寫。前端會先給使用者確認，確認後才真的修改 ----
-const TYPO_SYSTEM = `你是「錯字檢查員」，不是編輯。使用者會給你一段電視劇的個人觀後心得，請只找出「錯別字」並標示，不要修改文章。
+// ---- 錯字／不通順檢查：只「標出」，不改寫。前端會先給使用者確認，確認後才真的修改 ----
+const TYPO_SYSTEM = `你是「心得校對員」，不是編輯。使用者會給你一段電視劇的個人觀後心得，請逐句仔細讀完，標出兩種問題，不要修改文章：
+
+kind = "typo"（錯字）：錯別字、同音字／形近字用錯（例如把「劇情」打成「局情」）、手滑打錯、漏字、多字、重複字、注音符號誤用、「的／得／地」「在／再」這類明確用錯的字。
+kind = "unclear"（不通順）：語病、詞語搭配怪、語序錯誤、贅詞、缺了主詞或動詞讓人讀不懂、前後句接不起來。給一個「最小改動」的建議寫法。
 
 規則（非常重要）：
-1. 只抓：錯別字、同音／形近的錯字、漏字、多字、明顯的重複字、注音符號誤用（例如「ㄧ」應為「一」）。
-2. 不要動：口語、吐槽、語助詞、網路用語、刻意的誇張寫法、標點風格、韓文／英文／人名／劇名、用詞偏好、文法風格。拿不準的就不要列。
-3. wrong 必須是心得裡「逐字」出現的片段，要包含錯字前後各 2～4 個字的上下文，並且在全文中只出現一次；right 是同一片段改正後的樣子。兩者只能差在被改的那幾個字，其餘必須完全相同。
-4. reason 用 10 字以內說明（例如「同音錯字」「漏字」「重複字」）。
-5. 沒有錯字就回傳空陣列。
-6. 只輸出 JSON，不要任何其他文字：{"fixes":[{"wrong":"…","right":"…","reason":"…"}]}`;
+1. 要仔細，每個句子都檢查，不要漏掉明顯的錯字。拿不準是不是錯字、而且不影響閱讀時，才不要列。
+2. 不要當成問題：口語、吐槽、語助詞、網路用語、刻意的誇張或搞笑寫法、顏文字（例如 ^^、(?)）、標點風格、韓文／英文／人名／劇名、個人用詞偏好。保留作者的語氣，不要改寫成書面語或制式影評。
+3. wrong 必須是心得裡「逐字」出現的片段，要包含被改動處前後各 2～6 個字的上下文，並且在全文中只出現一次；right 是同一片段改正後的樣子。typo 只能差在被改的那幾個字，其餘必須完全相同；unclear 也要盡量少改，其餘保持原樣。
+4. reason 用 15 字以內說明（例如「「局情」應為「劇情」」「語句不通順」）。
+5. 沒有問題就回傳空陣列。
+6. 只輸出 JSON，不要任何其他文字：{"fixes":[{"kind":"typo","wrong":"…","right":"…","reason":"…"}]}`;
 
 function validateFixes(fixes: unknown, note: string) {
   if (!Array.isArray(fixes)) return [];
-  const out: Array<{ wrong: string; right: string; reason: string }> = [];
+  const out: Array<{ kind: string; wrong: string; right: string; reason: string }> = [];
   for (const f of fixes as Array<Record<string, unknown>>) {
     if (!f || typeof f.wrong !== "string" || typeof f.right !== "string") continue;
     const wrong = f.wrong, right = f.right;
-    if (!wrong || wrong === right || wrong.length > 40 || right.length > 44) continue;
+    const kind = f.kind === "unclear" ? "unclear" : "typo";
+    if (!wrong || wrong === right || wrong.length > 80 || right.length > 100) continue;
     if (note.split(wrong).length - 1 !== 1) continue;            // 必須在原文中出現且只出現一次
-    // 只准小幅修改：頭尾相同的部分之外，被改動的字不能超過 4 個
-    let p = 0;
-    while (p < wrong.length && p < right.length && wrong[p] === right[p]) p++;
-    let q = 0;
-    while (q < wrong.length - p && q < right.length - p && wrong[wrong.length - 1 - q] === right[right.length - 1 - q]) q++;
-    if (wrong.length - p - q > 4 || right.length - p - q > 4) continue;
-    out.push({ wrong, right, reason: typeof f.reason === "string" ? f.reason.slice(0, 20) : "" });
+    if (kind === "typo") {
+      // 錯字只准小幅修改：頭尾相同的部分之外，被改動的字不能超過 4 個
+      let p = 0;
+      while (p < wrong.length && p < right.length && wrong[p] === right[p]) p++;
+      let q = 0;
+      while (q < wrong.length - p && q < right.length - p && wrong[wrong.length - 1 - q] === right[right.length - 1 - q]) q++;
+      if (wrong.length - p - q > 4 || right.length - p - q > 4) continue;
+    }
+    out.push({ kind, wrong, right, reason: typeof f.reason === "string" ? f.reason.slice(0, 30) : "" });
   }
-  return out.slice(0, 30);
+  return out.slice(0, 40);
 }
 
 Deno.serve(async (req) => {
