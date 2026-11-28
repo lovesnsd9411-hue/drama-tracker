@@ -46,16 +46,26 @@ const SYSTEM = `你是「原文摘錄整理員」，不是影評寫手。使用�
 let cachedModel: string | null = null;
 const API = "https://generativelanguage.googleapis.com/v1beta";
 
-function callGemini(model: string, key: string, system: string, userContent: string) {
-  return fetch(`${API}/models/${model}:generateContent`, {
+async function callGemini(model: string, key: string, system: string, userContent: string, think = false): Promise<Response> {
+  const gc: Record<string, unknown> = { temperature: 0.2, responseMimeType: "application/json", maxOutputTokens: 4000 };
+  if (!think) gc.thinkingConfig = { thinkingBudget: 0 };   // 不要「深度思考」，否則很慢
+  const send = (cfg: Record<string, unknown>) => fetch(`${API}/models/${model}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": key, "content-type": "application/json" },
+    signal: AbortSignal.timeout(25000),                     // 單次最多等 25 秒，不會無限卡住
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: userContent }] }],
-      generationConfig: { temperature: 0.2, responseMimeType: "application/json", maxOutputTokens: 4000 },
+      generationConfig: cfg,
     }),
   });
+  try {
+    let r = await send(gc);
+    if (r.status === 400 && gc.thinkingConfig) { delete gc.thinkingConfig; r = await send(gc); }  // 此模型不支援關閉思考
+    return r;
+  } catch (_e) {
+    return new Response("timeout", { status: 504 });
+  }
 }
 
 async function discoverModel(key: string): Promise<string | null> {
@@ -84,14 +94,14 @@ async function askModel(userContent: string, system: string = SYSTEM): Promise<s
   let r: Response | null = null;
   for (const m of models) {
     model = m;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       r = await callGemini(m, key, system, userContent);
       if (r.status === 404 && !pinned && m === models[0]) {
         const found = await discoverModel(key);          // 模型名稱被下架：查目前可用的 Flash
         if (found && found !== m) { cachedModel = found; r = await callGemini(found, key, system, userContent); model = found; }
       }
       if (![500, 503, 504].includes(r.status)) break;
-      await sleep(1200 * (attempt + 1));
+      await sleep(1000);
     }
     if (r && ![500, 503, 504, 404].includes(r.status)) break;
   }

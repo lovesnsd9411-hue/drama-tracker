@@ -5385,7 +5385,7 @@ function labItemsFromApi(list){
 
 async function callLabNoteApi(payload){
   if(!sb) throw new Error('目前是離線模式，無法使用 AI 整理');
-  const {data,error}=await sb.functions.invoke('lab-note',{body:payload});
+  const {data,error}=await Promise.race([sb.functions.invoke('lab-note',{body:payload}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('AI 回應逾時（60 秒），已改用內建檢查')),60000))]);
   if(error){
     let msg='';
     try{const j=await error.context.json();msg=j&&j.error||''}catch(e){}
