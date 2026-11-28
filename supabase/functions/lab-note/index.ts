@@ -6,7 +6,7 @@
 // 部署（只需做一次）：
 //   supabase functions deploy lab-note
 //   supabase secrets set GEMINI_API_KEY=你的免費金鑰（https://aistudio.google.com/apikey）
-//   （可選）supabase secrets set GEMINI_MODEL=gemini-2.5-flash
+//   （可選）supabase secrets set GEMINI_MODEL=模型名稱（不設定會自動使用最新的 Flash）
 //
 // 沒部署也沒關係：前端會自動改用「本機規則摘錄」（完全免費、不需任何設定）。
 //
@@ -40,21 +40,54 @@ const SYSTEM = `你是「原文摘錄整理員」，不是影評寫手。使用�
 7. 只輸出 JSON，不要任何其他文字：{"items":[{"category":"演技","source":"…","excerpt":"…"}]}`;
 
 // 使用 Google Gemini 的免費額度（在 Google AI Studio 申請金鑰，不需要信用卡）。
-async function askModel(userContent: string, system: string = SYSTEM): Promise<string> {
-  const key = Deno.env.get("GEMINI_API_KEY");
-  if (!key) throw new Error("伺服器尚未設定 GEMINI_API_KEY");
-  const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+// 模型名稱會隨 Google 改版而下架（舊名字會回 404），所以：
+//   1. 預設用永遠指向最新 Flash 的別名 gemini-flash-latest（也可以用 GEMINI_MODEL 這個 secret 指定）
+//   2. 如果仍然 404，就向 Google 查詢「目前可用的模型清單」，自動挑最新的 Flash 再試一次
+let cachedModel: string | null = null;
+const API = "https://generativelanguage.googleapis.com/v1beta";
+
+function callGemini(model: string, key: string, system: string, userContent: string) {
+  return fetch(`${API}/models/${model}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": key, "content-type": "application/json" },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: userContent }] }],
-      generationConfig: { temperature: 0.2, responseMimeType: "application/json", maxOutputTokens: 2000 },
+      generationConfig: { temperature: 0.2, responseMimeType: "application/json", maxOutputTokens: 4000 },
     }),
   });
+}
+
+async function discoverModel(key: string): Promise<string | null> {
+  const r = await fetch(`${API}/models?pageSize=200`, { headers: { "x-goog-api-key": key } });
+  if (!r.ok) return null;
+  const j = await r.json();
+  const cands: Array<{ name: string; ver: number }> = [];
+  for (const m of (j.models ?? []) as Array<{ name: string; supportedGenerationMethods?: string[] }>) {
+    if (!m.supportedGenerationMethods?.includes("generateContent")) continue;
+    const mm = /^models\/(gemini-(\d+(?:\.\d+)?)-flash)$/.exec(m.name);   // 只要標準 Flash，排除 lite／image／tts 等變體
+    if (mm) cands.push({ name: mm[1], ver: parseFloat(mm[2]) });
+  }
+  cands.sort((a, b) => b.ver - a.ver);
+  return cands[0]?.name ?? null;
+}
+
+async function askModel(userContent: string, system: string = SYSTEM): Promise<string> {
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) throw new Error("伺服器尚未設定 GEMINI_API_KEY");
+  const pinned = Deno.env.get("GEMINI_MODEL");
+  let model = pinned ?? cachedModel ?? "gemini-flash-latest";
+  let r = await callGemini(model, key, system, userContent);
+  if (r.status === 404 && !pinned) {
+    const found = await discoverModel(key);
+    if (found && found !== model) {
+      cachedModel = model = found;
+      r = await callGemini(model, key, system, userContent);
+    }
+  }
   if (r.status === 429) throw new Error("AI 免費額度暫時用完（每分鐘／每日上限），請稍後再試");
-  if (!r.ok) throw new Error("AI 服務暫時無法使用（" + r.status + "）");
+  if (r.status === 400 || r.status === 403) throw new Error("AI 金鑰無效或沒有權限（" + r.status + "），請確認 GEMINI_API_KEY");
+  if (!r.ok) throw new Error("AI 服務暫時無法使用（" + r.status + "，模型 " + model + "）");
   const j = await r.json();
   return (j.candidates?.[0]?.content?.parts ?? []).map((c: { text?: string }) => c.text ?? "").join("");
 }
