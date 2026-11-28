@@ -4974,7 +4974,7 @@ function shareCardData(d){
   const pick=(arr,single)=>arr&&arr.length?arr:(single?[single]:[]);
   const genres=d.genres&&d.genres.length?d.genres:(d.genre?d.genre.split(',').map(g=>g.trim()).filter(Boolean):[]);
   return {
-    name:d.name||'',orig:d.orig||'',tox:toxicityOf(d),genres,
+    name:d.name||'',orig:d.orig||'',tox:toxicityOf(d),scoreText:(d.status!=='dropped'&&hasRating(d))?parseFloat(d.rating).toFixed(1):'',genres,
     platform:d.platform||'',air:d.airDate||'',episode:episodeLabel(d),
     actors:d.actors||[],
     directors:pick(d.directors,d.director),
@@ -5025,7 +5025,8 @@ function shareRoundRect(ctx,x,y,w,h,r){
   ctx.closePath();
 }
 
-// 設計座標 720×900，放大 1.5 倍輸出成 1080×1350（4:5）。邊距刻意縮小、剩下的空間平均分配給各區塊，避免留白過多。
+// 設計座標 720×900，放大 1.5 倍輸出成 1080×1350（4:5）。版面與字級照設計稿（Main.dc.html）；
+// 邊距小，剩下的空間平均分配給各區塊，避免留白過多。
 function drawShareCard(data,posterImg){
   const S=1.5,W=720,H=900,PAD=28;
   const cv=document.createElement('canvas');
@@ -5061,67 +5062,66 @@ function drawShareCard(data,posterImg){
   }
   ctx.restore();
 
-  // --- 右欄：判定章 → 劇名/原文名 → 類型 ---
+  // --- 右欄：判定章（章名＋原始分數）→ 劇名/原文名 → 類型 ---
   const rx=px+pw+28,rw=W-PAD-rx;
-  const R=82,cx=rx+R+8,cy=py+R+8;
+  const R=134.5,cx=rx+4+R,cy=py+4+136;
   const tox=data.tox;
   const col=tox?tox.color:MUTED;
   const label=tox?tox.label:'—';
   ctx.save();
   ctx.translate(cx,cy);ctx.rotate(-8*Math.PI/180);
-  ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=3.5;
-  if(tox&&tox.key==='watch') ctx.setLineDash([9,6]);      // 待觀察：虛線圈，像「審核中」
-  ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=4;
+  if(tox&&tox.key==='watch') ctx.setLineDash([12,8]);      // 待觀察：虛線圈，像「審核中」
+  ctx.beginPath();ctx.arc(0,0,R-2,0,Math.PI*2);ctx.stroke();
   ctx.setLineDash([]);
-  if(tox&&tox.key==='toxic'){                              // 劇毒：雙圈
-    ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,R-8,0,Math.PI*2);ctx.stroke();
+  if(tox&&(tox.key==='toxic'||tox.key==='dropped')){       // 劇毒／棄劇：雙圈
+    ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(0,0,R-14,0,Math.PI*2);ctx.stroke();
   }
   ctx.textAlign='center';
   if(tox&&tox.key==='dropped'){                            // 棄劇：紅色圓章只寫一個「棄」
-    ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,R-8,0,Math.PI*2);ctx.stroke();
-    ctx.font=`700 104px ${SHARE_SANS}`;
-    ctx.fillText(label,0,36);
+    ctx.font=`700 150px ${SHARE_SANS}`;
+    ctx.fillText(label,0,52);
   }else{
-    const fs=Math.min(54,Math.floor(140/Math.max(label.length,1)));
+    const fs=Math.min(40,Math.floor(200/Math.max(label.length,1)));
     ctx.font=`700 ${fs}px ${SHARE_SANS}`;
-    ctx.fillText(label,0,fs*0.34);
-    ctx.font=`400 15px ${SHARE_SANS}`;
-    ctx.fillText('毒 性 判 定',0,fs*0.34+34);
+    ctx.fillText(label,0,-6);
+    if(data.scoreText){
+      ctx.font=`400 24px ${SHARE_SANS}`;
+      ctx.fillText(data.scoreText,0,34);
+    }
   }
   ctx.restore();
   ctx.textAlign='left';
 
-  let y=py+(R+8)*2+10;
+  let y=py+4+272+6+12;                                      // 章下方
   ctx.fillStyle=INK;
-  ctx.font=`700 38px ${SHARE_SANS}`;
+  ctx.font=`700 28px ${SHARE_SANS}`;
   const tl=shareWrap(ctx,data.name,rw,3);
-  y+=34;
-  tl.forEach(l=>{ctx.fillText(l,rx,y);y+=47});
-  y-=47;
+  tl.forEach(l=>{ctx.fillText(l,rx,y+27);y+=35});
   if(data.orig){
-    ctx.fillStyle=MUTED;ctx.font=`400 18px ${SHARE_SANS}`;
-    y+=10;
-    shareWrap(ctx,data.orig,rw,2).forEach(l=>{y+=26;ctx.fillText(l,rx,y)});
+    ctx.fillStyle=MUTED;ctx.font=`400 15px ${SHARE_SANS}`;
+    y+=12;
+    shareWrap(ctx,data.orig,rw,2).forEach(l=>{ctx.fillText(l,rx,y+16);y+=21});
   }
   // 類型標籤（一列排不下就換行，超出海報底部就不畫）
-  ctx.font=`400 16px ${SHARE_SANS}`;
-  let gx=rx,gy=y+18;
-  const chipH=34;
+  ctx.font=`400 14px ${SHARE_SANS}`;
+  let gx=rx,gy=y+12+4;
+  const chipH=32;
   data.genres.slice(0,8).forEach(g=>{
     const w=Math.ceil(ctx.measureText(g).width)+28;
     if(gx+w>rx+rw){gx=rx;gy+=chipH+8}
     if(gy+chipH>py+ph) return;
     ctx.fillStyle='#e9e1d0';shareRoundRect(ctx,gx,gy,w,chipH,9);ctx.fill();
-    ctx.fillStyle=INK;ctx.fillText(g,gx+14,gy+23);
+    ctx.fillStyle=INK;ctx.fillText(g,gx+14,gy+21);
     gx+=w+8;
   });
 
   // --- 下半部：先量好高度，剩餘空間平均分給各區塊間距 ---
   const rows=[['演員',data.actors.join('、'),3],['導演',data.directors.join('、'),2],['編劇',data.writers.join('、'),2]].filter(r=>r[1]);
-  ctx.font=`400 20px ${SHARE_SANS}`;
+  ctx.font=`400 18px ${SHARE_SANS}`;
   const rowLines=rows.map(r=>shareWrap(ctx,r[1],W-PAD*2-84,r[2]));
-  const LH=32,ROWGAP=16,GRID_H=50,BASE_GAP=26;
-  const divY=py+ph+22;
+  const LH=29,ROWGAP=16,GRID_H=60,BASE_GAP=26;
+  const divY=py+ph+26;
   const bodyH=rowLines.reduce((s,l)=>s+l.length*LH+ROWGAP,0);
   const units=2+Math.max(rows.length-1,0);
   const baseEnd=divY+1+BASE_GAP+GRID_H+BASE_GAP+bodyH-ROWGAP;
@@ -5131,20 +5131,20 @@ function drawShareCard(data,posterImg){
   ctx.fillStyle='#d6ccb8';ctx.fillRect(PAD,divY,W-PAD*2,1.5);
   y=divY+1+gap;
   const colW=(W-PAD*2-40)/3;
-  [['播出平台',data.platform],['播出日期',data.air],['集數',data.episode]].forEach((it,i)=>{
+  [['播出日期',data.air],['播出平台',data.platform],['集數',data.episode]].forEach((it,i)=>{
     const x=PAD+i*(colW+20);
-    ctx.fillStyle=MUTED;ctx.font=`400 15px ${SHARE_SANS}`;ctx.fillText(it[0],x,y+15);
-    ctx.fillStyle=INK;ctx.font=`400 23px ${SHARE_SANS}`;
+    ctx.fillStyle=MUTED;ctx.font=`400 14px ${SHARE_SANS}`;ctx.fillText(it[0],x,y+14);
+    ctx.fillStyle=INK;ctx.font=`400 22px ${SHARE_SANS}`;
     let v=it[1]||'—';
     while(v.length>1&&ctx.measureText(v).width>colW) v=v.slice(0,-1);
-    ctx.fillText(v,x,y+46);
+    ctx.fillText(v,x,y+47);
   });
   y+=GRID_H+gap;
 
   // --- 演員 → 導演 → 編劇 ---
   rows.forEach((r,ri)=>{
-    ctx.fillStyle=MUTED;ctx.font=`400 15px ${SHARE_SANS}`;ctx.fillText(r[0],PAD,y+21);
-    ctx.fillStyle=INK;ctx.font=`400 20px ${SHARE_SANS}`;
+    ctx.fillStyle=MUTED;ctx.font=`400 22px ${SHARE_SANS}`;ctx.fillText(r[0],PAD,y+21);
+    ctx.fillStyle=INK;ctx.font=`400 18px ${SHARE_SANS}`;
     rowLines[ri].forEach((l,i)=>ctx.fillText(l,PAD+84,y+21+i*LH));
     y+=rowLines[ri].length*LH+ROWGAP+extra;
   });
