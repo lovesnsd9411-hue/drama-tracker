@@ -72,21 +72,33 @@ async function discoverModel(key: string): Promise<string | null> {
   return cands[0]?.name ?? null;
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 async function askModel(userContent: string, system: string = SYSTEM): Promise<string> {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new Error("伺服器尚未設定 GEMINI_API_KEY");
   const pinned = Deno.env.get("GEMINI_MODEL");
   let model = pinned ?? cachedModel ?? "gemini-flash-latest";
-  let r = await callGemini(model, key, system, userContent);
-  if (r.status === 404 && !pinned) {
-    const found = await discoverModel(key);
-    if (found && found !== model) {
-      cachedModel = model = found;
-      r = await callGemini(model, key, system, userContent);
+  // 503／500／504 通常是 Google 免費伺服器暫時太忙：同一個模型重試幾次，還是忙就改用較輕量的模型
+  const models = [model, ...(pinned ? [] : ["gemini-flash-lite-latest"])];
+  let r: Response | null = null;
+  for (const m of models) {
+    model = m;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      r = await callGemini(m, key, system, userContent);
+      if (r.status === 404 && !pinned && m === models[0]) {
+        const found = await discoverModel(key);          // 模型名稱被下架：查目前可用的 Flash
+        if (found && found !== m) { cachedModel = found; r = await callGemini(found, key, system, userContent); model = found; }
+      }
+      if (![500, 503, 504].includes(r.status)) break;
+      await sleep(1200 * (attempt + 1));
     }
+    if (r && ![500, 503, 504, 404].includes(r.status)) break;
   }
+  if (!r) throw new Error("AI 服務沒有回應");
   if (r.status === 429) throw new Error("AI 免費額度暫時用完（每分鐘／每日上限），請稍後再試");
   if (r.status === 400 || r.status === 403) throw new Error("AI 金鑰無效或沒有權限（" + r.status + "），請確認 GEMINI_API_KEY");
+  if (r.status === 503 || r.status === 500 || r.status === 504) throw new Error("Google 的免費 AI 伺服器目前太忙（" + r.status + "），已自動重試仍不行，請過幾分鐘再按一次");
   if (!r.ok) throw new Error("AI 服務暫時無法使用（" + r.status + "，模型 " + model + "）");
   const j = await r.json();
   return (j.candidates?.[0]?.content?.parts ?? []).map((c: { text?: string }) => c.text ?? "").join("");
