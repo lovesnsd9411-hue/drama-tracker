@@ -5468,8 +5468,9 @@ function renderLabEditor(){
   else if(L.notice){st.style.display='';st.style.color='#888';st.textContent=L.notice}
   else st.style.display='none';
   box.innerHTML=L.items.map((it,i)=>`
-    <div class="lab-item" style="border:1px solid #E5E5F0;border-radius:12px;padding:.75rem;margin-bottom:.6rem">
+    <div class="lab-item" data-i="${i}" style="border:1px solid #E5E5F0;border-radius:12px;padding:.75rem;margin-bottom:.6rem;background:#fff">
       <div style="display:flex;gap:6px;align-items:center;margin-bottom:.45rem;flex-wrap:wrap">
+        <span class="lab-handle" onpointerdown="labDragStart(event,${i})" title="按住拖曳排序" style="touch-action:none;cursor:grab;display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;margin-left:-6px;color:#999;font-size:20px;line-height:1;letter-spacing:-3px;user-select:none;-webkit-user-select:none">⋮⋮</span>
         <span style="font-size:12px;color:#888;font-family:ui-monospace,Menlo,monospace">${String(i+1).padStart(2,'0')}</span>
         <select onchange="labSetCat(${i},this.value)" style="font-size:13px;padding:4px 8px;border:1px solid #DDD;border-radius:8px">${LAB_CATS.map(c=>`<option value="${c}"${c===it.cat?' selected':''}>${c}</option>`).join('')}</select>
         <span style="flex:1"></span>
@@ -5485,6 +5486,64 @@ function renderLabEditor(){
 }
 function labSetCat(i,v){if(labDraft&&labDraft.items[i]) labDraft.items[i].cat=v}
 function labSetText(i,v){if(labDraft&&labDraft.items[i]) labDraft.items[i].excerpt=v}
+// 拖曳排序（滑鼠、手指都可以）：按住左邊的 ⋮⋮ 把手拖動，放開就完成。
+// 被拖的那一則跟著手指移動，其他則自動讓位；DOM 本身不搬動，所以手機上不會中斷。
+function labDragStart(ev,i){
+  if(!labDraft) return;
+  ev.preventDefault();
+  const box=document.getElementById('lab-note-items');
+  const els=[...box.querySelectorAll('.lab-item')];
+  const el=els[i];
+  if(!el) return;
+  const handle=ev.currentTarget;
+  try{handle.setPointerCapture(ev.pointerId)}catch(e){}
+  const scroller=box.closest('.modal')||document.scrollingElement;
+  const startScroll=scroller.scrollTop,startY=ev.clientY;
+  const rects=els.map(x=>x.getBoundingClientRect());
+  const centers=rects.map(r=>r.top+r.height/2);
+  const gap=parseFloat(getComputedStyle(el).marginBottom)||0;
+  const shift=rects[i].height+gap;
+  els.forEach(x=>{if(x!==el) x.style.transition='transform .15s'});
+  el.style.position='relative';el.style.zIndex='5';el.style.opacity='.85';el.style.boxShadow='0 8px 22px rgba(0,0,0,.2)';el.style.transition='none';
+  let lastY=startY,target=i;
+  const update=()=>{
+    const dy=lastY-startY+(scroller.scrollTop-startScroll);
+    el.style.transform=`translateY(${dy}px)`;
+    const mid=centers[i]+dy;
+    let k=0;
+    els.forEach((x,j)=>{if(j!==i&&centers[j]<mid) k++});
+    target=k;
+    els.forEach((x,j)=>{
+      if(j===i) return;
+      let t=0;
+      if(i<target&&j>i&&j<=target) t=-shift;
+      else if(i>target&&j<i&&j>=target) t=shift;
+      x.style.transform=t?`translateY(${t}px)`:'';
+    });
+  };
+  const move=e=>{lastY=e.clientY;update()};
+  let raf=0;
+  const auto=()=>{   // 拖到畫面邊緣時自動捲動
+    const r=scroller.getBoundingClientRect?scroller.getBoundingClientRect():{top:0,bottom:innerHeight};
+    const before=scroller.scrollTop;
+    if(lastY<r.top+50) scroller.scrollTop-=12; else if(lastY>r.bottom-50) scroller.scrollTop+=12;
+    if(scroller.scrollTop!==before) update();
+    raf=requestAnimationFrame(auto);
+  };
+  raf=requestAnimationFrame(auto);
+  const up=()=>{
+    cancelAnimationFrame(raf);
+    handle.removeEventListener('pointermove',move);
+    handle.removeEventListener('pointerup',up);
+    handle.removeEventListener('pointercancel',up);
+    if(!labDraft) return;
+    if(target!==i){const [m]=labDraft.items.splice(i,1);labDraft.items.splice(target,0,m)}
+    renderLabEditor();
+  };
+  handle.addEventListener('pointermove',move);
+  handle.addEventListener('pointerup',up);
+  handle.addEventListener('pointercancel',up);
+}
 function labMove(i,dir){
   if(!labDraft) return;
   const j=i+dir,a=labDraft.items;
