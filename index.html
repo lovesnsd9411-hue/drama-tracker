@@ -4966,7 +4966,20 @@ function toxicityOf(d){
 // 一鍵把「目前這部劇」的基本資料畫成 4:5 圖片（1080×1350）：只放劇本身的資料，
 // 不含演員／導演／編劇的其他作品。海報直接用這部劇已存的海報。
 // 第 2 頁起是「LAB OBSERVATION｜觀察紀錄」：把 AI 整理、使用者確認過的心得摘錄排成紀錄本頁面。
-let sharePages=[],shareCardIdx=0,shareCardDramaId=null,shareCardBaseName='';
+let sharePages=[],shareCardIdx=0,shareCardDramaId=null,shareCardBaseName='',shareThemeId='cream',shareCardPoster=null;
+// 分享卡片配色（分享卡片＋觀察紀錄頁共用）；選擇會存在 d.shareTheme，電腦選好手機也一樣
+const SHARE_THEMES=[
+  {id:'cream',name:'米白',bg:'#f6f1e7',ink:'#2a2622',muted:'#5e564b',chip:'#e9e1d0',rule:'#d6ccb8',poster:'#e2d9c6',lab:{bg:'#f2ecd9',accent:'#5f6e32',ink:'#3b2a1e',muted:'#6e5a48'}},
+  {id:'sakura',name:'櫻粉',bg:'#f8ebe8',ink:'#3a2528',muted:'#7a5a5e',chip:'#f0d9d6',rule:'#e3c4c0',poster:'#ecd3cf',lab:{bg:'#f8ebe8',accent:'#a14a5a',ink:'#3a2528',muted:'#7a5a5e'}},
+  {id:'apricot',name:'杏橘',bg:'#f9eadb',ink:'#3a2616',muted:'#7b5d44',chip:'#f0d8bf',rule:'#e2c3a3',poster:'#ecd2b5',lab:{bg:'#f9eadb',accent:'#b5532f',ink:'#3a2616',muted:'#7b5d44'}},
+  {id:'matcha',name:'抹茶',bg:'#e8eddc',ink:'#25301c',muted:'#5a6648',chip:'#d7dfc4',rule:'#bfc9a8',poster:'#d2dbba',lab:{bg:'#e8eddc',accent:'#4d6b2f',ink:'#25301c',muted:'#5a6648'}},
+  {id:'mist',name:'霧藍',bg:'#e9eef2',ink:'#1f2a33',muted:'#55646f',chip:'#d6dfe6',rule:'#bccad4',poster:'#cfd9e1',lab:{bg:'#e9eef2',accent:'#3f6580',ink:'#1f2a33',muted:'#55646f'}},
+  {id:'lavender',name:'薰衣草',bg:'#ece8f3',ink:'#2b2538',muted:'#665f78',chip:'#dcd5e8',rule:'#c6bdd8',poster:'#d6cfe4',lab:{bg:'#ece8f3',accent:'#6b4fa0',ink:'#2b2538',muted:'#665f78'}},
+  {id:'night',name:'夜墨',dark:true,bg:'#1f1d1a',ink:'#f0e9da',muted:'#b3a994',chip:'#343029',rule:'#4a453b',poster:'#2e2b26',lab:{bg:'#1f1d1a',accent:'#c9d49a',ink:'#f0e9da',muted:'#b3a994'}}
+];
+function shareThemeOf(id){return SHARE_THEMES.find(t=>t.id===id)||SHARE_THEMES[0]}
+const STAMP_LIGHT={'#4d6b2f':'#a8c878','#8a5d0a':'#e0b45a','#b5532f':'#e8896a','#7a1f1f':'#e07070','#c62828':'#ff7b72'};
+function stampColor(tox,th){return th.dark?(STAMP_LIGHT[tox.color]||tox.color):tox.color}
 // 全站字體：粉圓體（jf-openhuninn，沒有韓文字，韓文會自動退回系統字體）
 const SHARE_SANS="'jf-openhuninn','Apple SD Gothic Neo','Malgun Gothic','Noto Sans CJK KR','PingFang TC','Microsoft JhengHei',sans-serif";
 // 畫布要等字體真的載入完才畫，否則會悄悄退回預設字體
@@ -5032,29 +5045,30 @@ function shareRoundRect(ctx,x,y,w,h,r){
 
 // 設計座標 720×900，放大 1.5 倍輸出成 1080×1350（4:5）。版面與字級照設計稿（Main.dc.html）；
 // 邊距小，剩下的空間平均分配給各區塊，避免留白過多。
-function drawShareCard(data,posterImg){
+function drawShareCard(data,posterImg,th){
+  th=th||SHARE_THEMES[0];
   const S=1.5,W=720,H=900,PAD=28;
   const cv=document.createElement('canvas');
   cv.width=W*S;cv.height=H*S;
   const ctx=cv.getContext('2d');
   ctx.scale(S,S);
   ctx.textBaseline='alphabetic';
-  const INK='#2a2622',MUTED='#5e564b';
+  const INK=th.ink,MUTED=th.muted;
 
-  ctx.fillStyle='#f6f1e7';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=th.bg;ctx.fillRect(0,0,W,H);
 
   // --- 海報（2:3） ---
   const px=PAD,py=PAD,pw=330,ph=495;
   ctx.save();
   shareRoundRect(ctx,px,py,pw,ph,8);ctx.clip();
-  ctx.fillStyle='#e2d9c6';ctx.fillRect(px,py,pw,ph);
+  ctx.fillStyle=th.poster;ctx.fillRect(px,py,pw,ph);
   if(posterImg){
     const sc=Math.max(pw/posterImg.width,ph/posterImg.height);
     const iw=posterImg.width*sc,ih=posterImg.height*sc;
     ctx.drawImage(posterImg,px+(pw-iw)/2,py+(ph-ih)/2,iw,ih);
   }else{
     // 沒有海報：素色底＋劇名置中
-    ctx.fillStyle='#6b6255';ctx.textAlign='center';
+    ctx.fillStyle=th.muted;ctx.textAlign='center';
     ctx.font=`700 32px ${SHARE_SANS}`;
     const nl=shareWrap(ctx,data.name,pw-48,4);
     let y=py+ph/2-(nl.length*42)/2+30;
@@ -5071,7 +5085,7 @@ function drawShareCard(data,posterImg){
   const rx=px+pw+28,rw=W-PAD-rx;
   const R=134.5,cx=rx+4+R,cy=py+4+136;
   const tox=data.tox;
-  const col=tox?tox.color:MUTED;
+  const col=tox?stampColor(tox,th):MUTED;
   const label=tox?tox.label:'—';
   ctx.save();
   ctx.translate(cx,cy);ctx.rotate(-8*Math.PI/180);
@@ -5116,7 +5130,7 @@ function drawShareCard(data,posterImg){
     const w=Math.ceil(ctx.measureText(g).width)+28;
     if(gx+w>rx+rw){gx=rx;gy+=chipH+8}
     if(gy+chipH>py+ph) return;
-    ctx.fillStyle='#e9e1d0';shareRoundRect(ctx,gx,gy,w,chipH,9);ctx.fill();
+    ctx.fillStyle=th.chip;shareRoundRect(ctx,gx,gy,w,chipH,9);ctx.fill();
     ctx.fillStyle=INK;ctx.fillText(g,gx+14,gy+21);
     gx+=w+8;
   });
@@ -5133,7 +5147,7 @@ function drawShareCard(data,posterImg){
   const extra=Math.max(0,Math.min(34,(H-PAD-baseEnd)/units));
   const gap=BASE_GAP+extra;
 
-  ctx.fillStyle='#d6ccb8';ctx.fillRect(PAD,divY,W-PAD*2,1.5);
+  ctx.fillStyle=th.rule;ctx.fillRect(PAD,divY,W-PAD*2,1.5);
   y=divY+1+gap;
   const colW=(W-PAD*2-40)/3;
   [['播出日期',data.air],['播出平台',data.platform],['集數',data.episode]].forEach((it,i)=>{
@@ -5198,13 +5212,14 @@ function layoutLabPages(items,nameLines,hasOrig,fs){
   return pages.filter(p=>p.length);
 }
 
-function drawLabPage(d,pageItems,pageNo,total,nameLines,origText,fs){
+function drawLabPage(d,pageItems,pageNo,total,nameLines,origText,fs,th){
+  th=th||SHARE_THEMES[0];
   const S=1.5,W=720,H=900,LH=labLineH(fs);
   const cv=document.createElement('canvas');
   cv.width=W*S;cv.height=H*S;
   const ctx=cv.getContext('2d');
   ctx.scale(S,S);
-  const CREAM='#f2ecd9',OLIVE='#5f6e32',BROWN='#3b2a1e',MUTEDB='#6e5a48';
+  const CREAM=th.lab.bg,OLIVE=th.lab.accent,BROWN=th.lab.ink,MUTEDB=th.lab.muted;
   const hasLS='letterSpacing' in ctx;
   const MONO='ui-monospace,Menlo,Consolas,monospace';
   ctx.fillStyle=CREAM;ctx.fillRect(0,0,W,H);
@@ -5234,7 +5249,7 @@ function drawLabPage(d,pageItems,pageNo,total,nameLines,origText,fs){
   if(tox){
     ctx.save();
     ctx.translate(W-LAB_X-60,112+14);ctx.rotate(-5*Math.PI/180);
-    ctx.strokeStyle=tox.color;ctx.fillStyle=tox.color;ctx.textAlign='center';
+    const tcol=stampColor(tox,th);ctx.strokeStyle=tcol;ctx.fillStyle=tcol;ctx.textAlign='center';
     if(tox.key==='dropped'){
       ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,0,30,0,Math.PI*2);ctx.stroke();
       ctx.font=`700 36px ${SHARE_SANS}`;ctx.fillText(tox.label,0,13);
@@ -5273,7 +5288,7 @@ function drawLabPage(d,pageItems,pageNo,total,nameLines,origText,fs){
   return cv;
 }
 
-function drawLabPages(d,items){
+function drawLabPages(d,items,th){
   const m=document.createElement('canvas').getContext('2d');
   m.font=`700 32px ${SHARE_SANS}`;
   const nameLines=shareWrap(m,d.name||'',toxicityOf(d)?(720-LAB_X*2-130):(720-LAB_X*2),2);
@@ -5286,7 +5301,7 @@ function drawLabPages(d,items){
     if(p.length===1){fs=f;pages=p;break}
   }
   if(!pages) pages=layoutLabPages(items,nameLines.length,!!orig,fs);
-  return pages.map((p,i)=>drawLabPage(d,p,i+1,pages.length,nameLines,orig,fs));
+  return pages.map((p,i)=>drawLabPage(d,p,i+1,pages.length,nameLines,orig,fs,th));
 }
 
 function canvasToBlob(cv){
@@ -5320,6 +5335,47 @@ function renderSharePages(){
   document.getElementById('share-card-share').style.display=canShare?'':'none';
 }
 
+async function buildSharePages(d,keepIdx){
+  const th=shareThemeOf(shareThemeId);
+  const data=shareCardData(d);
+  const statusEl=document.getElementById('share-card-status');
+  await ensureShareFont();
+  let blob;
+  try{
+    blob=await canvasToBlob(drawShareCard(data,shareCardPoster,th));
+  }catch(e){
+    // 海報來源不允許跨網域讀取時，畫布會被標記為污染、無法輸出：改用無海報版本
+    shareCardPoster=null;
+    blob=await canvasToBlob(drawShareCard(data,null,th));
+    statusEl.textContent='這張海報無法嵌入圖片，已改用文字版海報';statusEl.style.display='';
+  }
+  const blobs=[blob];
+  // 已經整理好的觀察紀錄（存在 d.labNote，跨裝置同步）：直接排版，不用重新做任何內容
+  const ln=(!isReadOnly&&d.labNote&&d.labNote.items||[]).filter(x=>(x.excerpt||'').trim());
+  if(ln.length){
+    try{for(const c of drawLabPages(d,ln,th)) blobs.push(await canvasToBlob(c))}
+    catch(e){statusEl.textContent='觀察紀錄圖片產生失敗：'+(e.message||e);statusEl.style.display=''}
+  }
+  clearSharePages(0);
+  sharePages=blobs.map(b=>({blob:b,url:URL.createObjectURL(b)}));
+  shareCardIdx=Math.max(0,Math.min(keepIdx||0,sharePages.length-1));
+  renderSharePages();
+}
+
+function renderShareThemes(){
+  const box=document.getElementById('share-card-themes');
+  if(!box) return;
+  box.innerHTML=SHARE_THEMES.map(t=>`<button type="button" onclick="setShareTheme('${t.id}')" title="${t.name}" style="display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:0;cursor:pointer;font-family:inherit"><span style="width:30px;height:30px;border-radius:50%;background:${t.bg};border:2px solid ${t.id===shareThemeId?'#3C3489':'#CFCFDD'};box-shadow:inset 0 0 0 5px ${t.bg},inset 0 0 0 30px ${t.lab.accent};display:block"></span><span style="font-size:11px;color:${t.id===shareThemeId?'#3C3489':'#888'}">${t.name}</span></button>`).join('');
+}
+async function setShareTheme(id){
+  if(id===shareThemeId) return;
+  shareThemeId=id;renderShareThemes();
+  const d=db.find(x=>String(x.id)===String(shareCardDramaId));
+  if(!d) return;
+  if(!isReadOnly){d.shareTheme=id;save()}
+  await buildSharePages(d,shareCardIdx);
+}
+
 async function openShareCard(id){
   const d=db.find(x=>String(x.id)===String(id));
   if(!d||d.category==='musical') return;
@@ -5330,22 +5386,15 @@ async function openShareCard(id){
   imgEl.style.visibility='hidden';
   clearSharePages(0);
   shareCardIdx=0;shareCardDramaId=d.id;
+  shareThemeId=shareThemeOf(d.shareTheme).id;
   shareCardBaseName=(d.name||'drama').replace(/[\\/:*?"<>|]/g,'_');
   document.getElementById('share-card-tabs').style.display='none';
+  renderShareThemes();
   openModal('share-card-modal');
   await ensureShareFont();
-  const poster=await loadShareImage(data.poster);
-  let blob;
-  try{
-    blob=await canvasToBlob(drawShareCard(data,poster));
-    statusEl.style.display='none';
-  }catch(e){
-    // 海報來源不允許跨網域讀取時，畫布會被標記為污染、無法輸出：改用無海報版本
-    blob=await canvasToBlob(drawShareCard(data,null));
-    statusEl.textContent='這張海報無法嵌入圖片，已改用文字版海報';
-  }
-  sharePages=[{blob,url:URL.createObjectURL(blob)}];
-  renderSharePages();
+  shareCardPoster=await loadShareImage(data.poster);
+  statusEl.style.display='none';
+  await buildSharePages(d,0);
 }
 
 function saveSharePage(i){
@@ -5421,8 +5470,12 @@ function renderLabEditor(){
   box.innerHTML=L.items.map((it,i)=>`
     <div class="lab-item" style="border:1px solid #E5E5F0;border-radius:12px;padding:.75rem;margin-bottom:.6rem">
       <div style="display:flex;gap:6px;align-items:center;margin-bottom:.45rem;flex-wrap:wrap">
+        <span style="font-size:12px;color:#888;font-family:ui-monospace,Menlo,monospace">${String(i+1).padStart(2,'0')}</span>
         <select onchange="labSetCat(${i},this.value)" style="font-size:13px;padding:4px 8px;border:1px solid #DDD;border-radius:8px">${LAB_CATS.map(c=>`<option value="${c}"${c===it.cat?' selected':''}>${c}</option>`).join('')}</select>
         <span style="flex:1"></span>
+        <button class="icon-btn" onclick="labMove(${i},-1)"${i===0?' disabled':''} title="往上移" style="font-size:12px"><i class="ti ti-arrow-up"></i></button>
+        <button class="icon-btn" onclick="labMove(${i},1)"${i===L.items.length-1?' disabled':''} title="往下移" style="font-size:12px"><i class="ti ti-arrow-down"></i></button>
+        <button class="icon-btn" onclick="labAddAfter(${i})" title="在這則下面新增一則" style="font-size:12px"><i class="ti ti-plus"></i></button>
         <button class="icon-btn" onclick="labRegenOne(${i})"${it.busy||L.loading?' disabled':''} style="font-size:12px"><i class="ti ti-refresh"></i> ${it.busy?'生成中…':'重新生成'}</button>
         <button class="icon-btn" onclick="labRemove(${i})" style="font-size:12px"><i class="ti ti-trash"></i> 刪除</button>
       </div>
@@ -5432,6 +5485,14 @@ function renderLabEditor(){
 }
 function labSetCat(i,v){if(labDraft&&labDraft.items[i]) labDraft.items[i].cat=v}
 function labSetText(i,v){if(labDraft&&labDraft.items[i]) labDraft.items[i].excerpt=v}
+function labMove(i,dir){
+  if(!labDraft) return;
+  const j=i+dir,a=labDraft.items;
+  if(j<0||j>=a.length) return;
+  [a[i],a[j]]=[a[j],a[i]];
+  renderLabEditor();
+}
+function labAddAfter(i){if(!labDraft) return;labDraft.items.splice(i+1,0,{cat:'整體感想',excerpt:'',source:''});renderLabEditor()}
 function labRemove(i){if(!labDraft) return;labDraft.items.splice(i,1);renderLabEditor()}
 function labAddManual(){if(!labDraft) return;labDraft.items.push({cat:'整體感想',excerpt:'',source:''});renderLabEditor()}
 
@@ -5651,16 +5712,8 @@ async function labConfirm(){
   d.labNote={items,noteHash:labHash(d.note),updatedAt:Date.now()};   // 獨立欄位，不動 d.note
   save();
   labDraft=null;closeModal('lab-note-modal');
-  try{
-    await ensureShareFont();
-    const cvs=drawLabPages(d,items);
-    const blobs=[];
-    for(const c of cvs) blobs.push(await canvasToBlob(c));
-    clearSharePages(1);
-    blobs.forEach(b=>sharePages.push({blob:b,url:URL.createObjectURL(b)}));
-    shareCardIdx=1;
-    renderSharePages();
-  }catch(e){alert('觀察紀錄圖片產生失敗：'+(e.message||e))}
+  try{await buildSharePages(d,1)}
+  catch(e){alert('觀察紀錄圖片產生失敗：'+(e.message||e))}
 }
 
 function filterByGenre(g){
@@ -7487,6 +7540,7 @@ async function deleteMusicalActorRow(id){
     <div class="modal-title" style="margin-bottom:.75rem">分享卡片</div>
     <div id="share-card-status" style="font-size:12.5px;color:#888;margin-bottom:.6rem"></div>
     <div id="share-card-tabs" style="display:none;gap:6px;flex-wrap:wrap;margin-bottom:.6rem"></div>
+    <div id="share-card-themes" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:.7rem"></div>
     <img id="share-card-img" alt="分享卡片預覽" style="width:100%;aspect-ratio:4/5;border-radius:10px;display:block;background:#f6f1e7;object-fit:contain">
     <div style="font-size:11.5px;color:#aaa;margin-top:.5rem">手機上也可以長按圖片直接儲存</div>
     <div class="mfooter" style="flex-wrap:wrap">
