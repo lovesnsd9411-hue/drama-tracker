@@ -4959,12 +4959,13 @@ function openDetail(id){
 // ===== 一鍵複製「SHENNONG LAB｜觀劇紀錄」貼文格式（原始心得文，不經過 AI） =====
 function notePostText(d){
   const D=shareCardData(d);
-  const tag=(d.name||'').replace(/[\s\p{P}\p{S}]/gu,'');
+  const clean=t=>(t||'').replace(/[\s\p{P}\p{S}]/gu,'');   // IG 的 # 標籤不能有空格、標點
+  const tag=clean(d.name),otag=clean(d.orig);
   const tox=D.tox?(D.tox.key==='dropped'?'棄劇':D.tox.label):'未評分';
   const L=[
     '🧪 SHENNONG LAB｜觀劇紀錄',
-    `《${d.name||''}》`,
-    `原文名稱：${d.orig||'—'}`,
+    `《${tag?'#'+tag:''}》`,
+    `原文名稱：${otag?'#'+otag:'—'}`,
     '',
     `☠️ 毒性判定｜${tox}`,
     `📺 類型｜${D.genres.length?D.genres.join('、'):'—'}`,
