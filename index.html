@@ -848,6 +848,7 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
       <button class="icon-btn" onclick="closeModal('detail-modal')">關閉</button>
       <button class="icon-btn" id="det-typo" style="display:none"><i class="ti ti-spell-check"></i> 檢查錯字</button>
       <button class="icon-btn" id="det-share"><i class="ti ti-share"></i> 分享卡片</button>
+      <button class="icon-btn" id="det-copy" style="display:none"><i class="ti ti-copy"></i> 複製心得文</button>
       <button class="icon-btn" id="det-fav"><i class="ti ti-star"></i> 最愛</button>
       <button class="icon-btn" id="det-edit"><i class="ti ti-edit"></i> 編輯</button>
     </div>
@@ -4856,6 +4857,7 @@ function openDetail(id){
     renderMusicalDetail(d);
     document.getElementById('det-edit').onclick=()=>{closeModal('detail-modal');openEdit(id)};
     document.getElementById('det-share').style.display='none';
+    document.getElementById('det-copy').style.display='none';
     document.getElementById('det-typo').style.display='none';
     const favBtn=document.getElementById('det-fav');
     favBtn.innerHTML=d.favorite?'<i class="ti ti-star-filled"></i> 取消最愛':'<i class="ti ti-star"></i> 設為最愛';
@@ -4940,6 +4942,10 @@ function openDetail(id){
   const shareBtn=document.getElementById('det-share');
   shareBtn.style.display='';
   shareBtn.onclick=()=>openShareCard(id);
+  const copyBtn=document.getElementById('det-copy');
+  copyBtn.style.display=(d.note||'').trim()?'':'none';
+  copyBtn.innerHTML='<i class="ti ti-copy"></i> 複製心得文';
+  copyBtn.onclick=()=>copyNotePost(id,copyBtn);
   const typoBtn=document.getElementById('det-typo');
   typoBtn.style.display=(!isReadOnly&&(d.note||'').trim())?'':'none';
   typoBtn.onclick=()=>labTypoCheck(id);
@@ -4948,6 +4954,49 @@ function openDetail(id){
   favBtn.style.color=d.favorite?'#F59E0B':'';
   favBtn.onclick=()=>{toggleFavorite(id);openDetail(id);};
   openModal('detail-modal');
+}
+
+// ===== 一鍵複製「SHENNONG LAB｜觀劇紀錄」貼文格式（原始心得文，不經過 AI） =====
+function notePostText(d){
+  const D=shareCardData(d);
+  const tag=(d.name||'').replace(/[\s\p{P}\p{S}]/gu,'');
+  const tox=D.tox?(D.tox.key==='dropped'?'棄劇':D.tox.label):'未評分';
+  const L=[
+    '🧪 SHENNONG LAB｜觀劇紀錄',
+    `《${d.name||''}》`,
+    `原文名稱：${d.orig||'—'}`,
+    '',
+    `☠️ 毒性判定｜${tox}`,
+    `📺 類型｜${D.genres.length?D.genres.join('、'):'—'}`,
+    `🎬 集數｜${D.episode||'—'}`,
+    `⭐️ 觀看平台｜${D.platform||'—'}`,
+    '',
+    '—— LAB NOTE ——',
+    (d.note||'').trim(),
+    '',
+    '#SHENNONG_LAB #神農氏實驗室 #韓劇 #觀劇紀錄'+(tag?' #'+tag:'')
+  ];
+  return L.join('\n');
+}
+async function copyNotePost(id,btn){
+  const d=db.find(x=>String(x.id)===String(id));
+  if(!d) return;
+  const text=notePostText(d);
+  let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
+  if(!ok){
+    try{
+      const ta=document.createElement('textarea');
+      ta.value=text;ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);ta.focus();ta.select();
+      ok=document.execCommand('copy');ta.remove();
+    }catch(e){}
+  }
+  if(btn){
+    btn.innerHTML=ok?'<i class="ti ti-check"></i> 已複製':'<i class="ti ti-x"></i> 複製失敗';
+    setTimeout(()=>{btn.innerHTML='<i class="ti ti-copy"></i> 複製心得文'},1800);
+  }
+  if(!ok) alert('瀏覽器不允許自動複製，請改用長按選取文字');
 }
 
 // ===== 毒性判定（依原始評分自動判定，不修改分數；棄劇維持棄劇） =====
