@@ -1505,6 +1505,7 @@ async function loadFromCloud(){
   }
   hideAuthGateScreen();
   updateAuthUI();
+  reconcileOnLoad();
   stripMusicalDataForGuest();
   // 訪客模式下完全不對 musical_actors 資料表發出 fetch 請求，從根本隔絕音樂劇資料外洩的可能性。
   if(!isGuestMode) await loadMusicalActors();
@@ -1638,6 +1639,75 @@ async function createActorRecord(name,profile_image,actor_type,namu){
   }
 }
 
+// ── 音樂劇卡司一致性 ──
+// 季度卡司（d.seasons[].actors）才是唯一的「真相」；d.actors／d.actors_all 是推出來的複本，
+// 每場紀錄的 viewed_actors／cast 則是當時勾選的結果。卡司改名或移除之後，這些地方可能還留著舊名字，
+// 於是演員資料庫裡就會出現「根本沒演」的作品。這個函式把它們對齊：
+//   · 紀錄裡的名字不在這一季卡司裡 → 如果同一個角色在卡司裡只有一位演員，視為「改名」換成新名字；
+//   · 否則（演員被移除）→ 從這場紀錄裡拿掉；
+//   · 最後 d.actors／d.actors_all 重新從季度卡司＋紀錄推出，不再沿用舊複本。
+// 回傳這次改了哪些東西（沒有改就是空陣列），重複執行不會再有變動。
+function reconcileMusicalCast(d){
+  const changes=[];
+  if(!d||(d.category||'drama')!=='musical'||!d.seasons||!d.seasons.length) return changes;
+  const entry=c=>(typeof c==='string')?{role:'',name:c}:{role:(c&&c.role)||'',name:(c&&c.name)||''};
+  const unionNames=new Set(d.seasons.flatMap(s=>castNames(s.actors)));
+  const fixList=(list,seasonCast)=>{
+    if(!Array.isArray(list)||!list.length) return list;
+    const valid=new Set(castNames(seasonCast));
+    const out=[];
+    list.forEach(c=>{
+      const e=entry(c);
+      if(!e.name) return;
+      if(valid.has(e.name)){ out.push(c); return; }
+      const sameRole=e.role?(seasonCast||[]).map(entry).filter(x=>x.role===e.role):[];
+      if(sameRole.length===1&&!out.some(o=>entry(o).name===sameRole[0].name)){
+        out.push(typeof c==='string'?sameRole[0].name:{...c,name:sameRole[0].name});
+        changes.push(`${d.name}：${e.name} → ${sameRole[0].name}`);
+      }else{
+        changes.push(`${d.name}：移除 ${e.name}`);
+      }
+    });
+    return out;
+  };
+  (d.viewing_history||[]).forEach(h=>{
+    if(!h) return;
+    const season=d.seasons.find(s=>(s.name||'').trim()===((h.season||'').trim()));
+    const cast=season?season.actors:d.seasons.flatMap(s=>s.actors||[]);
+    if(h.viewed_actors) h.viewed_actors=fixList(h.viewed_actors,cast);
+    if(h.cast) h.cast=fixList(h.cast,cast);
+  });
+  const union=normalizeCastArray(d.seasons.flatMap(s=>s.actors||[]));
+  const before=JSON.stringify([d.actors,d.actors_all]);
+  d.actors=union;
+  d.actors_all=aggregateActorsAll(union,{viewing_history:d.viewing_history});
+  if(JSON.stringify([d.actors,d.actors_all])!==before) changes.derived=true;   // 只有推出來的複本變了：靜默存檔，不打擾
+  return changes;
+}
+function reconcileOnLoad(){
+  // 延後到整份腳本都初始化完再跑（有些輔助常數宣告在檔案後面）
+  setTimeout(()=>{
+    try{
+      if(isGuestMode||isReadOnly) return;
+      const fixes=reconcileAllMusicals();
+      if(fixes.length||fixes.derived){
+        save();
+        render();
+        if(location.hash.startsWith('#actor/')) handleRoute();
+      }
+      if(fixes.length){
+        const shown=fixes.slice(0,12).join('\n')+(fixes.length>12?`\n…另外 ${fixes.length-12} 項`:'');
+        setTimeout(()=>alert('已自動同步音樂劇卡司（舊名字／已移除的演員）：\n'+shown),200);
+      }
+    }catch(e){console.error('reconcile failed',e)}
+  },0);
+}
+function reconcileAllMusicals(){
+  const all=[];
+  db.forEach(d=>{ const c=reconcileMusicalCast(d); all.push(...c); if(c.derived) all.derived=true; });
+  return all;
+}
+
 // 演員改名：把資料庫裡所有引用到舊姓名的卡司欄位（主要演員／候選名單／每場紀錄）都同步改成新姓名，
 // 確保改名後場次統計、聚合顯示都還能正確對應到同一個人，不會憑空冒出一個「0場」的新節點。
 function renameActorEverywhere(oldName,newName){
@@ -1652,6 +1722,7 @@ function renameActorEverywhere(oldName,newName){
     if(item.actors) item.actors=renameList(item.actors); // 電視劇／音樂劇都有這個欄位
     if((item.category||'drama')!=='musical') return; // 以下欄位只有音樂劇才有
     if(item.actors_all) item.actors_all=renameList(item.actors_all);
+    (item.seasons||[]).forEach(se=>{ if(se&&se.actors) se.actors=renameList(se.actors); });   // 季度卡司才是真正的來源
     (item.viewing_history||[]).forEach(h=>{
       if(!h) return;
       if(h.viewed_actors) h.viewed_actors=renameList(h.viewed_actors);
@@ -2118,8 +2189,8 @@ function aggregateActorsAll(newCast, existingRecord){
   };
   addAll(newCast);
   if(existingRecord){
-    addAll(existingRecord.actors_all);
-    addAll(existingRecord.actors);
+    // 不再把舊的 actors_all／actors 併進來——那兩份本來就是從季度卡司推出來的「複本」，
+    // 一旦併回去，卡司改名或移除的人就永遠刪不掉（例如改名成 박선영(1996) 後，舊的 박선영 還留在名單裡）。
     (existingRecord.viewing_history||[]).forEach(h=>{
       addAll(h && h.viewed_actors);
       addAll(h && h.cast); // 相容舊資料（改用 viewed_actors 之前存的欄位）
@@ -6108,6 +6179,9 @@ function saveForm(){
       stageType:getSelectedStageType()
     };
     data.viewing_history = (existing && existing.viewing_history) ? existing.viewing_history : [];
+    // 卡司改名／移除後，同步整理每場紀錄跟 actors／actors_all，避免舊名字留在演員資料庫
+    const fixes=reconcileMusicalCast(data);
+    if(fixes.length) console.info('卡司已同步',fixes);
   }else{
     const genreInput=getGenreCheckboxValues();
     const genres=genreInput.split(',').map(g=>g.trim()).filter(Boolean);
@@ -6748,6 +6822,7 @@ if(initSupabase()){
   setSyncStatus('⚠️ 離線模式','#B91C1C');
   try{db=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{db=[]}
   if(!db.length) seedData();
+  reconcileOnLoad();
   stripMusicalDataForGuest();
   render();
   handleRoute();
@@ -7002,6 +7077,41 @@ function matchesActorTab(w,tab){
   return (w.category||'drama')===tab;
 }
 
+// 演員作品列表的排序依據（新→舊）：
+//   · 音樂劇／話劇：這位演員出演的那幾季裡「最早的首演日」（取演出期間的起始日；沒填期間就用該季最早的觀看日）
+//   · 電視劇／電影：首播／上映日期，沒有就用看完年度
+// 都沒有日期的排最後面。
+function workSortTime(d,name){
+  const ts=x=>x&&!isNaN(x.getTime())?x.getTime():null;
+  if((d.category||'drama')==='musical'){
+    const seasons=getMusicalSeasons(d);
+    const mine=seasons.filter(se=>castNames(se.cast).includes(name)||se.records.some(h=>{
+      const raw=(h.viewed_actors&&h.viewed_actors.length)?h.viewed_actors:h.cast;
+      return castNames(raw).includes(name);
+    }));
+    const use=mine.length?mine:seasons;
+    const times=[];
+    use.forEach(se=>{
+      const r=parsePeriodRange(se.period);
+      let t=r?ts(r.start):null;
+      if(t==null){
+        const dates=se.records.map(h=>h.date).filter(Boolean).sort();
+        if(dates[0]) t=ts(new Date(dates[0]+'T00:00:00'));
+      }
+      if(t!=null) times.push(t);
+    });
+    return times.length?Math.min(...times):null;
+  }
+  if(d.airDate){ const t=ts(new Date(d.airDate+'T00:00:00')); if(t!=null) return t; }
+  if(d.yearDone){ const t=ts(new Date(parseInt(d.yearDone,10),0,1)); if(t!=null) return t; }
+  return null;
+}
+function sortActorWorks(list,name){
+  return list.map((d,i)=>({d,i,t:workSortTime(d,name)}))
+    .sort((a,b)=>(a.t==null)-(b.t==null) || (b.t-a.t) || (a.i-b.i))
+    .map(x=>x.d);
+}
+
 function refreshActorCardTabsAndWorks(name){
   const works=getActorWorks(name);
   const musicalWorks=works.filter(w=>(w.category||'drama')==='musical' && !isPlay(w));
@@ -7027,7 +7137,7 @@ function refreshActorCardTabsAndWorks(name){
     }
   }
 
-  const filtered = works.filter(w=>matchesActorTab(w,actorCardTab));
+  const filtered = sortActorWorks(works.filter(w=>matchesActorTab(w,actorCardTab)),name);
   const worksEl=document.getElementById('actor-page-works');
   if(worksEl){
     if(filtered.length){
