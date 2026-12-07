@@ -3525,6 +3525,7 @@ document.addEventListener('click', function(e){
 // 分頁時各自顯示單獨一排（原本的大格子樣式）；停留在「全部」分頁時兩排一起疊出來，
 // 改用比較矮、緊湊的樣式＋圖示標籤區分，讓使用者一眼看出「這是全部總覽」不是單一分頁。
 function renderStats(){
+  { const st=document.getElementById('stats'); if(st) st.style.gridTemplateColumns=mainCategory==='movie'?'repeat(3,1fr)':''; }
   if(mainCategory==='musical'){ document.getElementById('stats').innerHTML=musicalStatsHtml(false); return; }
   if(mainCategory==='drama'){ document.getElementById('stats').innerHTML=dramaStatsHtml(false); return; }
   if(mainCategory==='movie'){ document.getElementById('stats').innerHTML=dramaStatsHtml(false,true); return; }
@@ -3553,7 +3554,7 @@ function dramaStatsHtml(compact,movies){
     <div class="${itemCls}${cur==='done'?' stat-active':''}" onclick="filterByStatus('done')" style="cursor:pointer"><div class="stat-n" style="color:#0F6E56">${done}</div><div class="stat-l">看完</div></div>
     ${movies?'':`<div class="${itemCls}${cur==='ongoing'?' stat-active':''}" onclick="filterByStatus('ongoing')" style="cursor:pointer"><div class="stat-n" style="color:#185FA5">${on}</div><div class="stat-l">觀看中</div></div>`}
     <div class="${itemCls}${cur==='dropped'?' stat-active':''}" onclick="filterByStatus('dropped')" style="cursor:pointer"><div class="stat-n" style="color:#B91C1C">${dropped}</div><div class="stat-l">棄劇</div></div>`;
-  return compact ? `<div class="stats-compact">${inner}</div>` : inner;
+  return compact ? `<div class="stats-compact"${movies?' style="grid-template-columns:repeat(3,1fr)"':''}>${inner}</div>` : inner;
 }
 
 // 「⋮ 更多功能」選單裡的「檢查未完成資料」：只適用電視劇，就算目前停留在音樂劇分頁點下去，
