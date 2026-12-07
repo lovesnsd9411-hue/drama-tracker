@@ -4978,7 +4978,7 @@ function openDetail(id){
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.6rem 1rem;font-size:13px;margin-bottom:1rem">
       ${d.country?`<div class="meta-row"><span class="meta-label">國家</span><span style="font-weight:500">${esc(d.country)}</span></div>`:''}
       ${d.platform?`<div class="meta-row"><span class="meta-label">平台</span><span style="font-weight:500">${esc(d.platform)}</span></div>`:''}
-      ${d.airDate?`<div class="meta-row"><span class="meta-label">首播日期</span><span style="font-weight:500">${d.airDate}</span></div>`:''}
+      ${d.airDate?`<div class="meta-row"><span class="meta-label">${isMovie(d)?'上映日期':'首播日期'}</span><span style="font-weight:500">${d.airDate}</span></div>`:''}
       ${d.yearDone?`<div class="meta-row"><span class="meta-label">看完年度</span><span style="font-weight:500">${d.yearDone}年</span></div>`:''}
       ${episodeLabel(d)?`<div class="meta-row"><span class="meta-label">集數</span><span style="font-weight:500">${episodeLabel(d)}</span></div>`:''}
     </div>
@@ -5012,23 +5012,24 @@ function openDetail(id){
 // ===== 一鍵複製「SHENNONG LAB｜觀劇紀錄」貼文格式（原始心得文，不經過 AI） =====
 function notePostText(d){
   const D=shareCardData(d);
+  const mov=isMovie(d);
   const clean=t=>(t||'').replace(/[\s\p{P}\p{S}]/gu,'');   // IG 的 # 標籤不能有空格、標點
   const tag=clean(d.name),otag=clean(d.orig);
   const tox=D.tox?(D.tox.key==='dropped'?'棄劇':D.tox.label):'未評分';
   const L=[
-    '🧪 SHENNONG LAB｜觀劇紀錄',
+    `🧪 SHENNONG LAB｜${mov?'觀影紀錄':'觀劇紀錄'}`,
     `《${tag?'#'+tag:''}》`,
     `原文名稱：${otag?'#'+otag:'—'}`,
     '',
     `☠️ 毒性判定｜${tox}`,
     `📺 類型｜${D.genres.length?D.genres.join('、'):'—'}`,
-    `🎬 集數｜${D.episode||'—'}`,
+    mov?'🎬 電影':`🎬 集數｜${D.episode||'—'}`,
     `⭐️ 觀看平台｜${D.platform||'—'}`,
     '',
     '—— LAB NOTE ——',
     (d.note||'').trim(),
     '',
-    '#SHENNONG_LAB #神農氏實驗室 #韓劇觀劇紀錄'
+    mov?'#SHENNONG_LAB #神農氏實驗室 #電影觀影紀錄':'#SHENNONG_LAB #神農氏實驗室 #韓劇觀劇紀錄'
   ];
   return L.join('\n');
 }
@@ -5069,7 +5070,7 @@ function toxicityOf(d){
 // 一鍵把「目前這部劇」的基本資料畫成 4:5 圖片（1080×1350）：只放劇本身的資料，
 // 不含演員／導演／編劇的其他作品。海報直接用這部劇已存的海報。
 // 第 2 頁起是「LAB OBSERVATION｜觀察紀錄」：把 AI 整理、使用者確認過的心得摘錄排成紀錄本頁面。
-let sharePages=[],shareCardIdx=0,shareCardDramaId=null,shareCardBaseName='',shareThemeId='cream',shareCardPoster=null;
+let sharePages=[],shareCardIdx=0,shareCardDramaId=null,shareCardBaseName='',shareThemeId='apricot',shareCardPoster=null;
 // 分享卡片配色（分享卡片＋觀察紀錄頁共用）；選擇會存在 d.shareTheme，電腦選好手機也一樣
 const SHARE_THEMES=[
   {id:'cream',name:'米白',bg:'#f6f1e7',ink:'#2a2622',muted:'#5e564b',chip:'#e9e1d0',rule:'#d6ccb8',poster:'#e2d9c6',lab:{bg:'#f2ecd9',accent:'#5f6e32',ink:'#3b2a1e',muted:'#6e5a48'}},
@@ -5080,7 +5081,7 @@ const SHARE_THEMES=[
   {id:'lavender',name:'薰衣草',bg:'#ece8f3',ink:'#2b2538',muted:'#665f78',chip:'#dcd5e8',rule:'#c6bdd8',poster:'#d6cfe4',lab:{bg:'#ece8f3',accent:'#6b4fa0',ink:'#2b2538',muted:'#665f78'}},
   {id:'night',name:'夜墨',dark:true,bg:'#1f1d1a',ink:'#f0e9da',muted:'#b3a994',chip:'#343029',rule:'#4a453b',poster:'#2e2b26',lab:{bg:'#1f1d1a',accent:'#c9d49a',ink:'#f0e9da',muted:'#b3a994'}}
 ];
-function shareThemeOf(id){return SHARE_THEMES.find(t=>t.id===id)||SHARE_THEMES[0]}
+function shareThemeOf(id){return SHARE_THEMES.find(t=>t.id===id)||SHARE_THEMES.find(t=>t.id==='apricot')}   // 預設杏橘
 const STAMP_LIGHT={'#4d6b2f':'#a8c878','#8a5d0a':'#e0b45a','#b5532f':'#e8896a','#7a1f1f':'#e07070','#c62828':'#ff7b72'};
 function stampColor(tox,th){return th.dark?(STAMP_LIGHT[tox.color]||tox.color):tox.color}
 // 全站字體：粉圓體（jf-openhuninn，沒有韓文字，韓文會自動退回系統字體）
@@ -5095,7 +5096,7 @@ function shareCardData(d){
   const pick=(arr,single)=>arr&&arr.length?arr:(single?[single]:[]);
   const genres=d.genres&&d.genres.length?d.genres:(d.genre?d.genre.split(',').map(g=>g.trim()).filter(Boolean):[]);
   return {
-    name:d.name||'',orig:d.orig||'',tox:toxicityOf(d),scoreText:(d.status!=='dropped'&&hasRating(d))?parseFloat(d.rating).toFixed(1):'',genres,
+    isMovie:isMovie(d),name:d.name||'',orig:d.orig||'',tox:toxicityOf(d),scoreText:(d.status!=='dropped'&&hasRating(d))?parseFloat(d.rating).toFixed(1):'',genres,
     platform:d.platform||'',air:d.airDate||'',episode:isMovie(d)?'電影':episodeLabel(d),
     actors:d.actors||[],
     directors:pick(d.directors,d.director),
@@ -5149,7 +5150,7 @@ function shareRoundRect(ctx,x,y,w,h,r){
 // 設計座標 720×900，放大 1.5 倍輸出成 1080×1350（4:5）。版面與字級照設計稿（Main.dc.html）；
 // 邊距小，剩下的空間平均分配給各區塊，避免留白過多。
 function drawShareCard(data,posterImg,th){
-  th=th||SHARE_THEMES[0];
+  th=th||shareThemeOf();
   const S=1.5,W=720,H=900,PAD=28;
   const cv=document.createElement('canvas');
   cv.width=W*S;cv.height=H*S;
@@ -5253,7 +5254,7 @@ function drawShareCard(data,posterImg,th){
   ctx.fillStyle=th.rule;ctx.fillRect(PAD,divY,W-PAD*2,1.5);
   y=divY+1+gap;
   const colW=(W-PAD*2-40)/3;
-  [['播出日期',data.air],['播出平台',data.platform],['集數',data.episode]].forEach((it,i)=>{
+  [[data.isMovie?'上映日期':'播出日期',data.air],['播出平台',data.platform],['集數',data.episode]].forEach((it,i)=>{
     const x=PAD+i*(colW+20);
     ctx.fillStyle=MUTED;ctx.font=`400 14px ${SHARE_SANS}`;ctx.fillText(it[0],x,y+14);
     ctx.fillStyle=INK;ctx.font=`400 22px ${SHARE_SANS}`;
@@ -5316,7 +5317,7 @@ function layoutLabPages(items,nameLines,hasOrig,fs){
 }
 
 function drawLabPage(d,pageItems,pageNo,total,nameLines,origText,fs,th){
-  th=th||SHARE_THEMES[0];
+  th=th||shareThemeOf();
   const S=1.5,W=720,H=900,LH=labLineH(fs);
   const cv=document.createElement('canvas');
   cv.width=W*S;cv.height=H*S;
