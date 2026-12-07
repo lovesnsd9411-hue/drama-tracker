@@ -2500,6 +2500,13 @@ async function setFormCategory(cat){
   if(epEl) epEl.style.display=(isMusical||isMov)?'none':'';
   const mw=document.getElementById('movie-only-watchdate');
   if(mw) mw.style.display=isMov?'':'none';
+  // 電影沒有「觀看中」：沒看完就不記錄
+  const stSel=document.getElementById('f-status');
+  if(stSel){
+    const og=[...stSel.options].find(o=>o.value==='ongoing');
+    if(og){og.hidden=isMov;og.disabled=isMov}
+    if(isMov&&stSel.value==='ongoing') stSel.value='done';
+  }
   const airLab=document.querySelector('#drama-only-air label');
   if(airLab) airLab.textContent=isMov?'上映日期':'首播日期';
   if(isMusical){
@@ -2785,7 +2792,7 @@ function onTypeChange(){
   const t=document.getElementById('ftype').value,vs=document.getElementById('fval');
   if(!t){vs.style.display='none';aFilter={type:'',val:''};render();return}
   vs.style.display='';
-  if(t==='status') vs.innerHTML='<option value="done">看完</option><option value="ongoing">觀看中</option><option value="dropped">棄劇</option>';
+  if(t==='status') vs.innerHTML='<option value="done">看完</option>'+(mainCategory==='movie'?'':'<option value="ongoing">觀看中</option>')+'<option value="dropped">棄劇</option>';
   else if(t==='year') vs.innerHTML=uniq('yearDone').sort((a,b)=>b-a).map(y=>`<option value="${y}">${y}年看完</option>`).join('');
   else if(t==='genre') vs.innerHTML=uniqGenres().map(g=>`<option value="${g}">${g}</option>`).join('');
   else if(t==='country') vs.innerHTML=uniq('country').map(c=>`<option value="${c}">${c}</option>`).join('');
@@ -3544,7 +3551,7 @@ function dramaStatsHtml(compact,movies){
   const inner=`
     <div class="${itemCls}${cur===''?' stat-active':''}" onclick="filterByStatus('')" style="cursor:pointer"><div class="stat-n">${t}</div><div class="stat-l">全部</div></div>
     <div class="${itemCls}${cur==='done'?' stat-active':''}" onclick="filterByStatus('done')" style="cursor:pointer"><div class="stat-n" style="color:#0F6E56">${done}</div><div class="stat-l">看完</div></div>
-    <div class="${itemCls}${cur==='ongoing'?' stat-active':''}" onclick="filterByStatus('ongoing')" style="cursor:pointer"><div class="stat-n" style="color:#185FA5">${on}</div><div class="stat-l">觀看中</div></div>
+    ${movies?'':`<div class="${itemCls}${cur==='ongoing'?' stat-active':''}" onclick="filterByStatus('ongoing')" style="cursor:pointer"><div class="stat-n" style="color:#185FA5">${on}</div><div class="stat-l">觀看中</div></div>`}
     <div class="${itemCls}${cur==='dropped'?' stat-active':''}" onclick="filterByStatus('dropped')" style="cursor:pointer"><div class="stat-n" style="color:#B91C1C">${dropped}</div><div class="stat-l">棄劇</div></div>`;
   return compact ? `<div class="stats-compact">${inner}</div>` : inner;
 }
@@ -3580,7 +3587,7 @@ function filterByStatus(val){
     document.getElementById('ftype').value='status';
     const vs=document.getElementById('fval');
     vs.style.display='';
-    vs.innerHTML='<option value="done">看完</option><option value="ongoing">觀看中</option><option value="dropped">棄劇</option>';
+    vs.innerHTML='<option value="done">看完</option>'+(mainCategory==='movie'?'':'<option value="ongoing">觀看中</option>')+'<option value="dropped">棄劇</option>';
     vs.value=val;
   }
   render();
