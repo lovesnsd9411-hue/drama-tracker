@@ -855,7 +855,7 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
   <div class="modal">
     <div id="detail-content"></div>
     <div class="mfooter">
-      <button class="icon-btn" onclick="closeModal('detail-modal')">關閉</button>
+      <button class="icon-btn" onclick="closeDetailModal()">關閉</button>
       <button class="icon-btn" id="det-typo" style="display:none"><i class="ti ti-spell-check"></i> 檢查錯字</button>
       <button class="icon-btn" id="det-share"><i class="ti ti-share"></i> 分享卡片</button>
       <button class="icon-btn" id="det-copy" style="display:none"><i class="ti ti-copy"></i> 複製心得文</button>
@@ -2933,6 +2933,16 @@ function clearSearch(){
   document.getElementById('search').value='';
   document.getElementById('search-clear').style.display='none';
   render();
+}
+// 看完搜尋結果、按「關閉／返回」離開詳細頁（或人物總表）之後，搜尋框裡的字自動清掉，列表回到完整清單。
+// 只有使用者主動關閉才會清；程式內部切換頁面（例如從詳細頁跳去編輯）不會動到搜尋框。
+function clearSearchIfAny(){
+  const el=document.getElementById('search');
+  if(el&&el.value) clearSearch();
+}
+function closeDetailModal(){
+  closeModal('detail-modal');
+  clearSearchIfAny();
 }
 function clearPerson(){pFilter=null;render()}
 function setPerson(name,role){pFilter={name,role};closeModal('detail-modal');render()}
@@ -6215,6 +6225,11 @@ function saveForm(){
     maybeAutoAddFirstWatchLog(newDrama);
   }
   save();closeModal('form-modal');render();
+  // 編輯電視劇／電影存檔後，直接回到剛剛那張卡片的詳細頁，不用再自己找一次
+  if(editId&&category!=='musical'){
+    const back=db.find(x=>x.id===editId);
+    if(back) openDetail(back.id);
+  }
 }
 function del(id){if(isReadOnly)return;if(!confirm(t('確定要刪除這部劇嗎？')))return;db=db.filter(x=>x.id!==id);save();render()}
 function toggleFavorite(id,event){
@@ -6783,7 +6798,7 @@ function bindOverlayClose(el,closeFn){
 // 等整份 HTML 都解析完再綁定：像 actor-edit-modal-bg 這種畫面下方才定義的遮罩，
 // 這個 <script> 執行的當下還沒被解析出來，querySelectorAll 抓不到，要等 DOMContentLoaded。
 document.addEventListener('DOMContentLoaded',()=>{
-  document.querySelectorAll('.modal-bg').forEach(el=>bindOverlayClose(el,()=>closeModal(el.id)));
+  document.querySelectorAll('.modal-bg').forEach(el=>bindOverlayClose(el,()=>el.id==='detail-modal'?closeDetailModal():closeModal(el.id)));
   bindOverlayClose(document.getElementById('actor-card-bg'),closeActorPage);
 });
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
@@ -7272,6 +7287,7 @@ function openActorsModal(){
 
 // 離開人物總表頁面，回到主畫面
 function closeActorsListPage(){
+  clearSearchIfAny();
   location.hash='';
 }
 
