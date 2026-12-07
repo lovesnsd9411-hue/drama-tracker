@@ -142,6 +142,8 @@ input,select,textarea,button{font-family:inherit}
 .actor-cat-card.musical{background:#EEEDFE}
 .actor-cat-card.play{background:#E3EFFB}
 .actor-cat-card.drama{background:#F5F5FA}
+.actor-cat-card.movie{background:#FDECEC}
+.actor-cat-card.movie .ac-top{color:#B4432F}
 .actor-cat-card .ac-top{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;margin-bottom:4px}
 .actor-cat-card.musical .ac-top{color:#3C3489}
 .actor-cat-card.play .ac-top{color:#2C5E8C}
@@ -6848,7 +6850,7 @@ function renderActorWorksList(list, el, name){
           : `<span class="po-badge" style="background:${isPlay(d)?'#4E8FD1':'#7C6FE0'};color:#fff"><i class="ti ${stageTypeIcon(d)}" style="font-size:10px"></i> 候選卡司</span>`)
       : isCameoOnlyAppearance(d,name)
         ? `<span class="po-badge" style="background:#fff;color:#3C3489;border:1px solid #AFA9EC">客串</span>`
-        : `<span class="po-badge ${d.status==='done'?'po-done':d.status==='dropped'?'po-dropped':'po-ongoing'}">${d.status==='done'?'看完':d.status==='dropped'?'棄劇':'觀看中'}</span>`;
+        : `<span class="po-badge ${d.status==='done'?'po-done':d.status==='dropped'?'po-dropped':'po-ongoing'}">${isMovie(d)?'電影 · ':''}${d.status==='done'?'看完':d.status==='dropped'?'棄劇':'觀看中'}</span>`;
     return `
     <div class="poster-card" onclick="openWorkFromActorCard('${d.id}')">
       ${d.favorite?`<div class="fav-badge"><i class="ti ti-star-filled"></i></div>`:''}
@@ -6908,12 +6910,14 @@ function renderActorPage(name){
   const works=getActorWorks(name);
   const musicalWorks=works.filter(w=>(w.category||'drama')==='musical' && !isPlay(w));
   const playWorks=works.filter(w=>(w.category||'drama')==='musical' && isPlay(w));
-  const dramaWorks=works.filter(w=>(w.category||'drama')!=='musical');
+  const dramaWorks=works.filter(w=>(w.category||'drama')!=='musical' && !isMovie(w));
+  const movieWorks=works.filter(isMovie);
   // 音樂劇／話劇累計次數：加總這位演員在每一部裡被記錄觀看的場次（含重刷），兩者分開算。
   const musicalCount=musicalWorks.reduce((s,w)=>s+getActorViewCountInWork(w,name),0);
   const playCount=playWorks.reduce((s,w)=>s+getActorViewCountInWork(w,name),0);
   // 電視劇累計次數：電視劇沒有「多刷場次」的概念，累計次數＝符合條件（此演員參演）的劇集數
   const dramaCount=dramaWorks.length;
+  const movieCount=movieWorks.length;   // 電影一樣沒有多刷場次，次數＝參演的電影數
   // 平均評分只計電視劇：「看完」一定有評分、「棄劇」評分固定是 0.0（也是一個真實的評分，要算進去拉低平均），
   // 只有「觀看中」是還沒評分，不算數。音樂劇目前沒有逐部評分的欄位，先不計入。
   const ratedWorks=works.filter(w=>(w.category||'drama')!=='musical' && (w.status==='done'||w.status==='dropped'));
@@ -6951,6 +6955,7 @@ function renderActorPage(name){
     if(musicalWorks.length) tagsHtml+=`<span class="badge" style="background:#EEEDFE;color:#3C3489"><i class="ti ti-music" style="font-size:11px;margin-right:3px"></i>音樂劇</span>`;
     if(playWorks.length) tagsHtml+=`<span class="badge" style="background:#E3EFFB;color:#2C5E8C"><i class="ti ti-book-2" style="font-size:11px;margin-right:3px"></i>話劇</span>`;
     if(dramaWorks.length) tagsHtml+=`<span class="badge" style="background:#F5F5FA;color:#666"><i class="ti ti-device-tv" style="font-size:11px;margin-right:3px"></i>影劇</span>`;
+    if(movieWorks.length) tagsHtml+=`<span class="badge" style="background:#FDECEC;color:#B4432F"><i class="ti ti-movie" style="font-size:11px;margin-right:3px"></i>電影</span>`;
     // 나무위키：跟劇目詳細頁同一套邏輯——手動貼過網址就用那個，沒貼過就用姓名自動產生搜尋連結。
     const namuUrl=(actorRecord&&actorRecord.namu)||(name?'https://namu.wiki/Search?q='+encodeURIComponent(name):'');
     if(namuUrl) tagsHtml+=`<a href="${esc(namuUrl)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#3C3489;font-weight:600;text-decoration:none;background:#EEEDFE;padding:4px 10px;border-radius:20px"><i class="ti ti-external-link"></i> 나무위키${(actorRecord&&actorRecord.namu)?'':' (搜尋)'}</a>`;
@@ -6964,6 +6969,7 @@ function renderActorPage(name){
     if(musicalWorks.length) catCards.push(`<div class="actor-cat-card musical"><div class="ac-top"><i class="ti ti-music"></i> 音樂劇</div><div class="ac-num">${musicalCount}<span>次</span></div></div>`);
     if(playWorks.length) catCards.push(`<div class="actor-cat-card play"><div class="ac-top"><i class="ti ti-book-2"></i> 話劇</div><div class="ac-num">${playCount}<span>次</span></div></div>`);
     if(dramaWorks.length) catCards.push(`<div class="actor-cat-card drama"><div class="ac-top"><i class="ti ti-device-tv"></i> 電視劇</div><div class="ac-num">${dramaCount}<span>次</span></div></div>`);
+    if(movieWorks.length) catCards.push(`<div class="actor-cat-card movie"><div class="ac-top"><i class="ti ti-movie"></i> 電影</div><div class="ac-num">${movieCount}<span>次</span></div></div>`);
 
     const miniStats=[`<div class="actor-mini-stat"><div class="n">${works.length}</div><div class="l">作品總數</div></div>`];
     const spendTWD=getActorSpendTWD(name);
@@ -6990,6 +6996,8 @@ function matchesActorTab(w,tab){
   if(tab==='all') return true;
   if(tab==='musical') return (w.category||'drama')==='musical' && !isPlay(w);
   if(tab==='play') return (w.category||'drama')==='musical' && isPlay(w);
+  if(tab==='movie') return isMovie(w);
+  if(tab==='drama') return (w.category||'drama')==='drama' && !isMovie(w);
   return (w.category||'drama')===tab;
 }
 
@@ -6997,16 +7005,18 @@ function refreshActorCardTabsAndWorks(name){
   const works=getActorWorks(name);
   const musicalWorks=works.filter(w=>(w.category||'drama')==='musical' && !isPlay(w));
   const playWorks=works.filter(w=>(w.category||'drama')==='musical' && isPlay(w));
-  const dramaWorks=works.filter(w=>(w.category||'drama')!=='musical');
+  const dramaWorks=works.filter(w=>(w.category||'drama')!=='musical' && !isMovie(w));
+  const movieWorks=works.filter(isMovie);
 
   const tabsEl=document.getElementById('actor-card-tabs');
   if(tabsEl){
-    const kinds=[musicalWorks.length,playWorks.length,dramaWorks.length].filter(n=>n>0).length;
+    const kinds=[musicalWorks.length,playWorks.length,dramaWorks.length,movieWorks.length].filter(n=>n>0).length;
     if(kinds>1){
       const tabs=[['all','全部',works.length]];
       if(musicalWorks.length) tabs.push(['musical','音樂劇',musicalWorks.length]);
       if(playWorks.length) tabs.push(['play','話劇',playWorks.length]);
       if(dramaWorks.length) tabs.push(['drama','影視',dramaWorks.length]);
+      if(movieWorks.length) tabs.push(['movie','電影',movieWorks.length]);
       tabsEl.innerHTML=tabs.map(([val,label,count])=>
         `<button class="filter-chip${actorCardTab===val?' active':''}" onclick="setActorCardTab('${val}','${jsStr(name)}')">${esc(label)} (${count})</button>`
       ).join('');
@@ -7197,7 +7207,7 @@ function getUnifiedActorRoster(){
     const names=isMusical
       ? castNames((d.actors_all&&d.actors_all.length)?d.actors_all:d.actors)
       : [...castNames(d.actors),...castNames(d.cameoActors)];
-    const sourceTag = isMusical ? (isPlay(d)?'play':'musical') : 'drama';
+    const sourceTag = isMusical ? (isPlay(d)?'play':'musical') : (isMovie(d)?'movie':'drama');
     names.forEach(name=>{
       if(!name) return;
       if(!byName[name]){
@@ -7231,16 +7241,19 @@ function computeActorCategoryTags(actor){
   const hasMusical=actor._sources && actor._sources.has('musical');
   const hasPlay=actor._sources && actor._sources.has('play');
   const hasDrama=actor._sources && actor._sources.has('drama');
+  const hasMovie=actor._sources && actor._sources.has('movie');
   const parts=[];
   if(hasMusical) parts.push('音樂劇');
   if(hasPlay) parts.push('話劇');
   if(hasDrama) parts.push('影劇');
+  if(hasMovie) parts.push('電影');
   if(parts.length){
     // 篩選用的分類還是只分「音樂劇分頁／影劇分頁」兩種——話劇跟音樂劇一樣算進「音樂劇」分頁篩選，
     // 才不會讓只演過話劇的演員從「音樂劇」篩選條件底下消失。
     const categories=[];
     if(hasMusical||hasPlay) categories.push('musical');
     if(hasDrama) categories.push('drama');
+    if(hasMovie) categories.push('movie');
     return {label:parts.join('／')+'演員',categories};
   }
   return {label:actor.actor_type||'音樂劇演員',categories:[actorTypeCategory(actor.actor_type)]};
@@ -7279,7 +7292,7 @@ function getFilteredActorsList(){
 function renderActorsCategoryFilterBar(){
   const el=document.getElementById('actors-category-filter');
   if(!el) return;
-  const options=[['all','全部'],['musical','音樂劇'],['drama','影劇']];
+  const options=[['all','全部'],['musical','音樂劇'],['drama','影劇'],['movie','電影']];
   el.innerHTML=options.map(([val,label])=>
     `<button class="filter-chip${actorsCategoryFilter===val?' active':''}" onclick="setActorsCategoryFilter('${val}')">${label}</button>`
   ).join('');
