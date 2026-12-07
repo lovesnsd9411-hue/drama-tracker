@@ -624,8 +624,13 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
   <div class="cat-toggle" id="main-cat-toggle" style="margin-bottom:.75rem">
     <button type="button" class="cat-btn on" onclick="setMainCategory('')">全部</button>
     <button type="button" class="cat-btn" onclick="setMainCategory('drama')"><i class="ti ti-device-tv"></i> 影劇</button>
-    <button type="button" class="cat-btn" id="main-cat-movie-btn" onclick="setMainCategory('movie')"><i class="ti ti-movie"></i> 電影</button>
     <button type="button" class="cat-btn" id="main-cat-musical-btn" onclick="setMainCategory('musical')"><i class="ti ti-music"></i> 音樂劇</button>
+  </div>
+
+  <div class="type-filter" id="drama-type-filter" style="display:none;margin-bottom:.75rem">
+    <button type="button" class="on" onclick="setDramaTypeFilter('')">全部</button>
+    <button type="button" onclick="setDramaTypeFilter('tv')"><i class="ti ti-device-tv"></i> 電視劇</button>
+    <button type="button" onclick="setDramaTypeFilter('movie')"><i class="ti ti-movie"></i> 電影</button>
   </div>
 
   <div class="type-filter" id="stage-type-filter" style="display:none;margin-bottom:.75rem">
@@ -1337,7 +1342,8 @@ let isGuestMode=false;
 // 'drama'（預設）：音樂劇資料在載入後立刻從 db 剔除，音樂劇頁籤也隱藏，友人只看得到電視劇。
 // 'all'：音樂劇正常顯示（頁籤、清單、詳情都看得到），但所有金額（總金額／單場金額）一律遮蔽成 $ *****。
 let guestShareScope='drama';
-let mainCategory=''; // '' = all, 'drama'（不含電影）, 'movie', 'musical'
+let mainCategory=''; // '' = all, 'drama'（電視劇＋電影）, 'musical'（音樂劇＋話劇）
+let dramaTypeFilter=''; // 影劇分頁底下的次分類：'' = 全部, 'tv'（電視劇）, 'movie'（電影）
 let stageTypeFilter=''; // 音樂劇分頁專用的次分類篩選：'' = 全部, 'musical', 'play'（話劇）
 // hashchange 是非同步事件；如果從演員卡片點作品後才把 detail-modal 打開，
 // 稍後才觸發的 handleRoute() 還是會把它立刻關掉（因為裡面有「路由改變就關掉 detail-modal」的清理邏輯），
@@ -2445,19 +2451,24 @@ function setMainCategory(cat,skipRender){
   if(isGuestMode && guestShareScope==='drama' && cat==='musical') cat='drama'; // 訪客模式選了「只分享電視劇」：不允許切到音樂劇總表
   mainCategory=cat;
   document.querySelectorAll('#main-cat-toggle .cat-btn').forEach((btn,i)=>{
-    const cats=['','drama','movie','musical'];
+    const cats=['','drama','musical'];
     btn.classList.toggle('on',cats[i]===cat);
   });
   // 話劇/音樂劇類型篩選只在音樂劇分頁才有意義，切到別的分頁就收起來、重置回全部。
   const typeFilterEl=document.getElementById('stage-type-filter');
   if(typeFilterEl) typeFilterEl.style.display = cat==='musical' ? '' : 'none';
   if(cat!=='musical') stageTypeFilter='';
+  // 影劇底下的「電視劇／電影」次分類，跟音樂劇底下的「音樂劇／話劇」一樣，只在影劇分頁出現
+  const dtEl=document.getElementById('drama-type-filter');
+  if(dtEl) dtEl.style.display = cat==='drama' ? '' : 'none';
+  if(cat!=='drama') dramaTypeFilter='';
+  if(dtEl) dtEl.querySelectorAll('button').forEach((btn,i)=>btn.classList.toggle('on',['','tv','movie'][i]===dramaTypeFilter));
   // 月曆檢視在「電視劇」或「音樂劇」單一分頁都有意義（依觀看日期看海報），按鈕跟著分頁
   // 顯示/隱藏；離開這兩個分頁（回到「全部」）時如果剛好停在月曆檢視，退回海報牆，不然
   // 畫面會變成一片空白看不懂。
   const calBtn=document.getElementById('btn-calendar');
-  if(calBtn) calBtn.style.display = (cat==='musical'||cat==='drama'||cat==='movie') ? '' : 'none';
-  if(cat!=='musical' && cat!=='drama' && cat!=='movie' && viewMode==='calendar'){
+  if(calBtn) calBtn.style.display = (cat==='musical'||cat==='drama') ? '' : 'none';
+  if(cat!=='musical' && cat!=='drama' && viewMode==='calendar'){
     viewMode='gallery';
     document.getElementById('btn-gallery').classList.add('on');
     document.getElementById('btn-table').classList.remove('on');
@@ -2465,6 +2476,14 @@ function setMainCategory(cat,skipRender){
   }
   // clear genre/platform filters since they may not apply across categories
   if(!skipRender) render();
+}
+
+function setDramaTypeFilter(type){
+  dramaTypeFilter=type;
+  document.querySelectorAll('#drama-type-filter button').forEach((btn,i)=>{
+    btn.classList.toggle('on',['','tv','movie'][i]===type);
+  });
+  render();
 }
 
 function setStageTypeFilter(type){
@@ -2792,7 +2811,7 @@ function onTypeChange(){
   const t=document.getElementById('ftype').value,vs=document.getElementById('fval');
   if(!t){vs.style.display='none';aFilter={type:'',val:''};render();return}
   vs.style.display='';
-  if(t==='status') vs.innerHTML='<option value="done">看完</option>'+(mainCategory==='movie'?'':'<option value="ongoing">觀看中</option>')+'<option value="dropped">棄劇</option>';
+  if(t==='status') vs.innerHTML='<option value="done">看完</option>'+((mainCategory==='drama'&&dramaTypeFilter==='movie')?'':'<option value="ongoing">觀看中</option>')+'<option value="dropped">棄劇</option>';
   else if(t==='year') vs.innerHTML=uniq('yearDone').sort((a,b)=>b-a).map(y=>`<option value="${y}">${y}年看完</option>`).join('');
   else if(t==='genre') vs.innerHTML=uniqGenres().map(g=>`<option value="${g}">${g}</option>`).join('');
   else if(t==='country') vs.innerHTML=uniq('country').map(c=>`<option value="${c}">${c}</option>`).join('');
@@ -2954,9 +2973,9 @@ function renderOverdueOverview(){
 function getFiltered(){
   const q=(document.getElementById('search').value||'').toLowerCase();
   let list=[...db];
-  if(mainCategory==='movie') list=list.filter(isMovie);
-  else if(mainCategory==='drama') list=list.filter(d=>(d.category||'drama')==='drama'&&!isMovie(d));
-  else if(mainCategory) list=list.filter(d=>(d.category||'drama')===mainCategory);
+  if(mainCategory) list=list.filter(d=>(d.category||'drama')===mainCategory);
+  if(mainCategory==='drama'&&dramaTypeFilter==='movie') list=list.filter(isMovie);
+  else if(mainCategory==='drama'&&dramaTypeFilter==='tv') list=list.filter(d=>!isMovie(d));
   if(mainCategory==='musical' && stageTypeFilter) list=list.filter(d=>(d.stageType||'musical')===stageTypeFilter);
   if(q) list=list.filter(d=>[d.name,d.orig||'',...castNames(d.actors),...(d.directors||(d.director?[d.director]:[])),...(d.writers||(d.writer?[d.writer]:[]))].join(' ').toLowerCase().includes(q));
   if(aFilter.type==='status') list=list.filter(d=>d.status===aFilter.val);
@@ -3010,7 +3029,7 @@ function render(){
   // 月曆檢視只在「電視劇」或「音樂劇」單一分頁有意義（「全部」分頁不行），切走分頁時
   // setMainCategory() 已經把 viewMode 退回海報牆，這裡只是防呆：萬一哪裡漏了沒退回，
   // 也不要顯示一個跟目前分頁對不起來的月曆。
-  if(viewMode==='calendar' && (mainCategory==='musical'||mainCategory==='drama'||mainCategory==='movie')){
+  if(viewMode==='calendar' && (mainCategory==='musical'||mainCategory==='drama')){
     listEl.style.display='none';
     calEl.style.display='';
     document.getElementById('result-count').innerHTML='';
@@ -3128,7 +3147,8 @@ function getDramaWatchesByDate(year,month){
   const byDate={};
   db.forEach(d=>{
     if((d.category||'drama')!=='drama') return;
-    if(mainCategory==='movie' && !isMovie(d)) return;   // 影劇月曆也會顯示電影；電影分頁的月曆只顯示電影
+    if(dramaTypeFilter==='movie' && !isMovie(d)) return;   // 影劇月曆預設連電影一起顯示；次分類選「電影」／「電視劇」才分開
+    if(dramaTypeFilter==='tv' && isMovie(d)) return;
     (d.watchLog||[]).forEach(w=>{
       if(!w) return;
       const dateStr=(w.date||'').trim();
@@ -3232,7 +3252,7 @@ function renderMusicalCalendarList(byDate){
 // 電視劇沒有精確日期（watchLog 是空的）、但有「看完年度」的舊劇，用年度分組列出來——
 // 不會從月曆畫面裡整個消失不見，只是換一種比較粗的呈現方式；點下去一樣能開詳細頁補上精確日期。
 function dramaYearOverviewHtml(){
-  const noLog=db.filter(d=>(d.category||'drama')==='drama' && (mainCategory!=='movie'||isMovie(d)) && !(d.watchLog&&d.watchLog.length) && d.yearDone);
+  const noLog=db.filter(d=>(d.category||'drama')==='drama' && (dramaTypeFilter!=='movie'||isMovie(d)) && (dramaTypeFilter!=='tv'||!isMovie(d)) && !(d.watchLog&&d.watchLog.length) && d.yearDone);
   if(!noLog.length) return '';
   const byYear={};
   noLog.forEach(d=>{ const y=d.yearDone; if(!byYear[y]) byYear[y]=[]; byYear[y].push(d); });
@@ -3261,7 +3281,7 @@ function dramaYearOverviewHtml(){
 function renderMusicalCalendarView(){
   const el=document.getElementById('musical-calendar');
   if(!el) return;
-  const isDramaTab=mainCategory==='drama'||mainCategory==='movie';
+  const isDramaTab=mainCategory==='drama';
   const byDate=isDramaTab ? getDramaWatchesByDate(calendarYear,calendarMonth) : getMusicalShowsByDate(calendarYear,calendarMonth);
   const body = calendarDisplayMode==='grid'
     ? renderMusicalCalendarGrid(byDate,calendarYear,calendarMonth)
@@ -3493,6 +3513,8 @@ function jumpToDashboardCategory(category,year){
   if(category==='drama'){
     aFilter={type:'year',val:yearStr};
     setMainCategory('drama',true);
+    dramaTypeFilter='tv';   // 儀表板的電視劇數字不含電影，點進去的清單也只看電視劇
+    document.querySelectorAll('#drama-type-filter button').forEach((btn,i)=>btn.classList.toggle('on',['','tv','movie'][i]==='tv'));
     render();
   }else{
     aFilter={type:'viewYear',val:yearStr};
@@ -3525,16 +3547,13 @@ document.addEventListener('click', function(e){
 // 分頁時各自顯示單獨一排（原本的大格子樣式）；停留在「全部」分頁時兩排一起疊出來，
 // 改用比較矮、緊湊的樣式＋圖示標籤區分，讓使用者一眼看出「這是全部總覽」不是單一分頁。
 function renderStats(){
-  { const st=document.getElementById('stats'); if(st) st.style.gridTemplateColumns=mainCategory==='movie'?'repeat(3,1fr)':''; }
+  { const st=document.getElementById('stats'); if(st) st.style.gridTemplateColumns=(mainCategory==='drama'&&dramaTypeFilter==='movie')?'repeat(3,1fr)':''; }
   if(mainCategory==='musical'){ document.getElementById('stats').innerHTML=musicalStatsHtml(false); return; }
   if(mainCategory==='drama'){ document.getElementById('stats').innerHTML=dramaStatsHtml(false); return; }
-  if(mainCategory==='movie'){ document.getElementById('stats').innerHTML=dramaStatsHtml(false,true); return; }
-  const hasMovies=db.some(isMovie);
   document.getElementById('stats').innerHTML=`
     <div class="stats-wrap-all">
       <div class="stat-section-label"><span class="stat-section-icon drama"><i class="ti ti-device-tv"></i></span>電視劇</div>
       ${dramaStatsHtml(true)}
-      ${hasMovies?`<div class="stat-section-label"><span class="stat-section-icon drama"><i class="ti ti-movie"></i></span>電影</div>${dramaStatsHtml(true,true)}`:''}
       <div class="stat-section-label"><span class="stat-section-icon musical"><i class="ti ti-music"></i></span>音樂劇</div>
       ${musicalStatsHtml(true)}
     </div>`;
@@ -3544,8 +3563,10 @@ function renderStats(){
 // 直接輸出 4 個 .stat 磚就好，不然會變成 .stats 裡面又疊一層 .stats，多一層沒有用的巢狀 grid。
 // compact=true（「全部」分頁合併顯示時）才需要自己包一層 .stats-compact，因為 #stats 底下
 // 這時候要放兩組（電視劇＋音樂劇），每組要各自有自己的 4 欄 grid，不能共用最外層那個 grid。
-function dramaStatsHtml(compact,movies){
-  const dramaList=db.filter(d=>(d.category||'drama')==='drama' && (movies?isMovie(d):!isMovie(d)));
+function dramaStatsHtml(compact){
+  const tf=(mainCategory==='drama')?dramaTypeFilter:'';
+  const movies=tf==='movie';
+  const dramaList=db.filter(d=>(d.category||'drama')==='drama' && (tf==='movie'?isMovie(d):tf==='tv'?!isMovie(d):true));
   const t=dramaList.length,done=dramaList.filter(d=>d.status==='done').length,on=dramaList.filter(d=>d.status==='ongoing').length,dropped=dramaList.filter(d=>d.status==='dropped').length;
   const cur=aFilter.type==='status'?aFilter.val:'';
   const itemCls=compact?'stat-compact':'stat';
@@ -3578,7 +3599,7 @@ function filterByIncompleteMusical(){
 
 function filterByStatus(val){
   // 這排統計一律代表電視劇，就算目前停留在音樂劇分頁點下去，也要直接切回影劇分頁再套用篩選。
-  if(mainCategory!=='movie') setMainCategory('drama',true);
+  setMainCategory('drama',true);
   if(!val){
     aFilter={type:'',val:''};
     document.getElementById('ftype').value='';
@@ -3588,7 +3609,7 @@ function filterByStatus(val){
     document.getElementById('ftype').value='status';
     const vs=document.getElementById('fval');
     vs.style.display='';
-    vs.innerHTML='<option value="done">看完</option>'+(mainCategory==='movie'?'':'<option value="ongoing">觀看中</option>')+'<option value="dropped">棄劇</option>';
+    vs.innerHTML='<option value="done">看完</option>'+((mainCategory==='drama'&&dramaTypeFilter==='movie')?'':'<option value="ongoing">觀看中</option>')+'<option value="dropped">棄劇</option>';
     vs.value=val;
   }
   render();
