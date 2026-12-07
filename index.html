@@ -624,6 +624,7 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
   <div class="cat-toggle" id="main-cat-toggle" style="margin-bottom:.75rem">
     <button type="button" class="cat-btn on" onclick="setMainCategory('')">全部</button>
     <button type="button" class="cat-btn" onclick="setMainCategory('drama')"><i class="ti ti-device-tv"></i> 影劇</button>
+    <button type="button" class="cat-btn" id="main-cat-movie-btn" onclick="setMainCategory('movie')"><i class="ti ti-movie"></i> 電影</button>
     <button type="button" class="cat-btn" id="main-cat-musical-btn" onclick="setMainCategory('musical')"><i class="ti ti-music"></i> 音樂劇</button>
   </div>
 
@@ -669,6 +670,7 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
       <label>類別</label>
       <div class="cat-toggle">
         <button type="button" class="cat-btn on" id="cat-btn-drama" onclick="setFormCategory('drama')"><i class="ti ti-device-tv"></i> 影劇</button>
+        <button type="button" class="cat-btn" id="cat-btn-movie" onclick="setFormCategory('movie')"><i class="ti ti-movie"></i> 電影</button>
         <button type="button" class="cat-btn" id="cat-btn-musical" onclick="setFormCategory('musical')"><i class="ti ti-music"></i> 音樂劇</button>
       </div>
       <input type="hidden" id="f-category" value="drama">
@@ -781,6 +783,7 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
       <label for="f-episode">集數</label>
       <input type="number" id="f-episode" min="0">
     </div>
+    <div class="field" id="movie-only-watchdate" style="display:none"><label>觀看日期</label><input type="date" id="f-movie-watch" onpaste="handleDatePaste(event)"><div id="f-movie-watch-hint" style="font-size:11.5px;color:#aaa;margin-top:4px"></div></div>
     <div class="field" id="drama-only-air"><label>首播日期</label><input type="date" id="f-air" onpaste="handleDatePaste(event)"></div>
     <div class="field" id="drama-only-actors"><label>主角（逗號分隔）</label><input type="text" id="f-actors" placeholder="宋慧喬, 李道賢"></div>
     <div class="field" id="drama-only-cameo">
@@ -1334,7 +1337,7 @@ let isGuestMode=false;
 // 'drama'（預設）：音樂劇資料在載入後立刻從 db 剔除，音樂劇頁籤也隱藏，友人只看得到電視劇。
 // 'all'：音樂劇正常顯示（頁籤、清單、詳情都看得到），但所有金額（總金額／單場金額）一律遮蔽成 $ *****。
 let guestShareScope='drama';
-let mainCategory=''; // '' = all, 'drama', 'musical'
+let mainCategory=''; // '' = all, 'drama'（不含電影）, 'movie', 'musical'
 let stageTypeFilter=''; // 音樂劇分頁專用的次分類篩選：'' = 全部, 'musical', 'play'（話劇）
 // hashchange 是非同步事件；如果從演員卡片點作品後才把 detail-modal 打開，
 // 稍後才觸發的 handleRoute() 還是會把它立刻關掉（因為裡面有「路由改變就關掉 detail-modal」的清理邏輯），
@@ -2383,7 +2386,7 @@ function isDramaIncomplete(d){
   if(!d.country) return true;
   if(!d.platform) return true;
   if(!d.airDate) return true;
-  if(d.episode==null) return true;
+  if(d.episode==null && !isMovie(d)) return true;
   if(!(d.actors&&d.actors.length)) return true;
   if(!((d.directors&&d.directors.length) || d.director)) return true;
   if(!((d.writers&&d.writers.length) || d.writer)) return true;
@@ -2418,6 +2421,10 @@ function statusBadge(s){
   if(s==='ongoing') return '<span class="badge b-ongoing">觀看中</span>';
   return ''; // musicals have no status field
 }
+// 電影：資料結構完全沿用電視劇（category 還是 'drama'），只多一個 kind:'movie' 的標記，
+// 所以表單欄位、觀看日期、月曆、分享卡片、心得整理都直接共用；差別只在主頁分頁、儀表板不計入。
+function isMovie(d){ return !!d && (d.category||'drama')==='drama' && d.kind==='movie'; }
+function kindBadge(d){ return isMovie(d)?'<span class="badge" style="background:#FDECEC;color:#B4432F"><i class="ti ti-movie" style="font-size:11px;margin-right:3px"></i>電影</span>':''; }
 function uniq(k){return[...new Set(db.map(d=>d[k]).filter(Boolean))].sort()}
 function uniqGenres(){
   const set=new Set();
@@ -2438,7 +2445,7 @@ function setMainCategory(cat,skipRender){
   if(isGuestMode && guestShareScope==='drama' && cat==='musical') cat='drama'; // 訪客模式選了「只分享電視劇」：不允許切到音樂劇總表
   mainCategory=cat;
   document.querySelectorAll('#main-cat-toggle .cat-btn').forEach((btn,i)=>{
-    const cats=['','drama','musical'];
+    const cats=['','drama','movie','musical'];
     btn.classList.toggle('on',cats[i]===cat);
   });
   // 話劇/音樂劇類型篩選只在音樂劇分頁才有意義，切到別的分頁就收起來、重置回全部。
@@ -2449,8 +2456,8 @@ function setMainCategory(cat,skipRender){
   // 顯示/隱藏；離開這兩個分頁（回到「全部」）時如果剛好停在月曆檢視，退回海報牆，不然
   // 畫面會變成一片空白看不懂。
   const calBtn=document.getElementById('btn-calendar');
-  if(calBtn) calBtn.style.display = (cat==='musical'||cat==='drama') ? '' : 'none';
-  if(cat!=='musical' && cat!=='drama' && viewMode==='calendar'){
+  if(calBtn) calBtn.style.display = (cat==='musical'||cat==='drama'||cat==='movie') ? '' : 'none';
+  if(cat!=='musical' && cat!=='drama' && cat!=='movie' && viewMode==='calendar'){
     viewMode='gallery';
     document.getElementById('btn-gallery').classList.add('on');
     document.getElementById('btn-table').classList.remove('on');
@@ -2472,6 +2479,7 @@ function setStageTypeFilter(type){
 async function setFormCategory(cat){
   document.getElementById('f-category').value=cat;
   document.getElementById('cat-btn-drama').classList.toggle('on',cat==='drama');
+  document.getElementById('cat-btn-movie').classList.toggle('on',cat==='movie');
   document.getElementById('cat-btn-musical').classList.toggle('on',cat==='musical');
   const isMusical=cat==='musical';
 
@@ -2486,6 +2494,14 @@ async function setFormCategory(cat){
     if(el) el.style.display=isMusical?'':'none';
   });
 
+  // 電影：欄位跟電視劇一樣，只是沒有「集數」，並多一個「觀看日期」
+  const isMov=cat==='movie';
+  const epEl=document.getElementById('drama-only-episode');
+  if(epEl) epEl.style.display=(isMusical||isMov)?'none':'';
+  const mw=document.getElementById('movie-only-watchdate');
+  if(mw) mw.style.display=isMov?'':'none';
+  const airLab=document.querySelector('#drama-only-air label');
+  if(airLab) airLab.textContent=isMov?'上映日期':'首播日期';
   if(isMusical){
     if(musicalActors.length===0) await loadMusicalActors();
     initCastTagInput('form', []);
@@ -2931,7 +2947,9 @@ function renderOverdueOverview(){
 function getFiltered(){
   const q=(document.getElementById('search').value||'').toLowerCase();
   let list=[...db];
-  if(mainCategory) list=list.filter(d=>(d.category||'drama')===mainCategory);
+  if(mainCategory==='movie') list=list.filter(isMovie);
+  else if(mainCategory==='drama') list=list.filter(d=>(d.category||'drama')==='drama'&&!isMovie(d));
+  else if(mainCategory) list=list.filter(d=>(d.category||'drama')===mainCategory);
   if(mainCategory==='musical' && stageTypeFilter) list=list.filter(d=>(d.stageType||'musical')===stageTypeFilter);
   if(q) list=list.filter(d=>[d.name,d.orig||'',...castNames(d.actors),...(d.directors||(d.director?[d.director]:[])),...(d.writers||(d.writer?[d.writer]:[]))].join(' ').toLowerCase().includes(q));
   if(aFilter.type==='status') list=list.filter(d=>d.status===aFilter.val);
@@ -2985,7 +3003,7 @@ function render(){
   // 月曆檢視只在「電視劇」或「音樂劇」單一分頁有意義（「全部」分頁不行），切走分頁時
   // setMainCategory() 已經把 viewMode 退回海報牆，這裡只是防呆：萬一哪裡漏了沒退回，
   // 也不要顯示一個跟目前分頁對不起來的月曆。
-  if(viewMode==='calendar' && (mainCategory==='musical'||mainCategory==='drama')){
+  if(viewMode==='calendar' && (mainCategory==='musical'||mainCategory==='drama'||mainCategory==='movie')){
     listEl.style.display='none';
     calEl.style.display='';
     document.getElementById('result-count').innerHTML='';
@@ -3103,6 +3121,7 @@ function getDramaWatchesByDate(year,month){
   const byDate={};
   db.forEach(d=>{
     if((d.category||'drama')!=='drama') return;
+    if(mainCategory==='movie' && !isMovie(d)) return;   // 影劇月曆也會顯示電影；電影分頁的月曆只顯示電影
     (d.watchLog||[]).forEach(w=>{
       if(!w) return;
       const dateStr=(w.date||'').trim();
@@ -3206,7 +3225,7 @@ function renderMusicalCalendarList(byDate){
 // 電視劇沒有精確日期（watchLog 是空的）、但有「看完年度」的舊劇，用年度分組列出來——
 // 不會從月曆畫面裡整個消失不見，只是換一種比較粗的呈現方式；點下去一樣能開詳細頁補上精確日期。
 function dramaYearOverviewHtml(){
-  const noLog=db.filter(d=>(d.category||'drama')==='drama' && !(d.watchLog&&d.watchLog.length) && d.yearDone);
+  const noLog=db.filter(d=>(d.category||'drama')==='drama' && (mainCategory!=='movie'||isMovie(d)) && !(d.watchLog&&d.watchLog.length) && d.yearDone);
   if(!noLog.length) return '';
   const byYear={};
   noLog.forEach(d=>{ const y=d.yearDone; if(!byYear[y]) byYear[y]=[]; byYear[y].push(d); });
@@ -3235,7 +3254,7 @@ function dramaYearOverviewHtml(){
 function renderMusicalCalendarView(){
   const el=document.getElementById('musical-calendar');
   if(!el) return;
-  const isDramaTab=mainCategory==='drama';
+  const isDramaTab=mainCategory==='drama'||mainCategory==='movie';
   const byDate=isDramaTab ? getDramaWatchesByDate(calendarYear,calendarMonth) : getMusicalShowsByDate(calendarYear,calendarMonth);
   const body = calendarDisplayMode==='grid'
     ? renderMusicalCalendarGrid(byDate,calendarYear,calendarMonth)
@@ -3312,7 +3331,7 @@ function renderGallery(list,el){
         <div class="po-score">${[hasRating(d)?'⭐ '+parseFloat(d.rating).toFixed(1):'',episodeLabel(d)].filter(Boolean).join(' · ')}</div>
         ${d.category==='musical'
           ?(()=>{const s=musicalCardStats(d);return `<span class="po-badge" style="background:${isPlay(d)?'#4E8FD1':'#7C6FE0'};color:#fff"><i class="ti ${stageTypeIcon(d)}" style="font-size:10px"></i> ${s.count}場${s.spent>0?' · '+moneyLabel(s.spent):''}</span>`;})()
-          :`<span class="po-badge ${d.status==='done'?'po-done':d.status==='dropped'?'po-dropped':'po-ongoing'}">${d.status==='done'?'看完':d.status==='dropped'?'棄劇':'觀看中'}</span>`}
+          :`<span class="po-badge ${d.status==='done'?'po-done':d.status==='dropped'?'po-dropped':'po-ongoing'}">${isMovie(d)?'電影 · ':''}${d.status==='done'?'看完':d.status==='dropped'?'棄劇':'觀看中'}</span>`}
       </div>
     </div>`).join('');
 }
@@ -3339,7 +3358,7 @@ function renderTable(list,el){
           <div class="rt-orig">${d.orig?esc(d.orig):''}${episodeLabel(d)?' · '+episodeLabel(d):''}</div>
         </div>
         <div class="rt-cell rt-c-rating rt-score">${hasRating(d)?'⭐ '+parseFloat(d.rating).toFixed(1):'—'}</div>
-        <div class="rt-cell rt-c-status">${d.category==='musical'?(()=>{const s=musicalCardStats(d);return `<span class="badge" style="background:${isPlay(d)?'#E3EFFB':'#EEEDFE'};color:${isPlay(d)?'#2C5E8C':'#3C3489'}">${s.count}場${s.spent>0?' · '+moneyLabel(s.spent):''}</span>`;})():statusBadge(d.status)}</div>
+        <div class="rt-cell rt-c-status">${isMovie(d)?kindBadge(d)+' ':''}${d.category==='musical'?(()=>{const s=musicalCardStats(d);return `<span class="badge" style="background:${isPlay(d)?'#E3EFFB':'#EEEDFE'};color:${isPlay(d)?'#2C5E8C':'#3C3489'}">${s.count}場${s.spent>0?' · '+moneyLabel(s.spent):''}</span>`;})():statusBadge(d.status)}</div>
         <div class="rt-cell rt-c-year rt-muted">${d.category==='musical'?'—':(d.yearDone?d.yearDone+'年':'—')}</div>
         <div class="rt-cell rt-c-platform rt-muted">${d.platform?esc(d.platform):'—'}</div>
         <div class="rt-cell rt-c-acts">
@@ -3359,7 +3378,7 @@ function renderTable(list,el){
         ${d.orig?`<div class="rc-orig">${esc(d.orig)}</div>`:''}
         <div class="rc-badges">
           ${hasRating(d)?`<span class="rc-badge rc-badge-score">⭐ ${parseFloat(d.rating).toFixed(1)}</span>`:''}
-          ${statusBadge(d.status)}
+          ${kindBadge(d)}${statusBadge(d.status)}
           ${episodeLabel(d)?`<span class="rc-badge">${episodeLabel(d)}</span>`:''}
           ${d.yearDone?`<span class="rc-badge">${d.yearDone}年</span>`:''}
           ${d.platform?`<span class="rc-badge">${esc(d.platform)}</span>`:''}
@@ -3387,7 +3406,7 @@ function getAvailableDashboardYears(){
         const y=parseInt((h&&h.date||'').slice(0,4),10);
         if(!isNaN(y)) years.add(y);
       });
-    }else{
+    }else if(!isMovie(d)){
       const y=parseInt(d.yearDone,10);
       if(!isNaN(y)) years.add(y);
     }
@@ -3405,7 +3424,7 @@ function computeAnnualStats(year){
       const yearCount=history.filter(h=>countsTowardWorks(h)&&(h.date||'').startsWith(yearStr)).length;
       if(isPlay(d)) playCount+=yearCount; else musicalCount+=yearCount;
       yearSpent+=history.filter(h=>countsTowardSpend(h)&&(h.date||'').startsWith(yearStr)).reduce((s,h)=>s+convertToTWD(h.amount,h.currency||'TWD'),0);
-    }else if(d.yearDone===yearStr){
+    }else if(d.yearDone===yearStr && !isMovie(d)){   // 電影不計入儀表板
       dramaCount++;
     }
   });
@@ -3501,10 +3520,13 @@ document.addEventListener('click', function(e){
 function renderStats(){
   if(mainCategory==='musical'){ document.getElementById('stats').innerHTML=musicalStatsHtml(false); return; }
   if(mainCategory==='drama'){ document.getElementById('stats').innerHTML=dramaStatsHtml(false); return; }
+  if(mainCategory==='movie'){ document.getElementById('stats').innerHTML=dramaStatsHtml(false,true); return; }
+  const hasMovies=db.some(isMovie);
   document.getElementById('stats').innerHTML=`
     <div class="stats-wrap-all">
       <div class="stat-section-label"><span class="stat-section-icon drama"><i class="ti ti-device-tv"></i></span>電視劇</div>
       ${dramaStatsHtml(true)}
+      ${hasMovies?`<div class="stat-section-label"><span class="stat-section-icon drama"><i class="ti ti-movie"></i></span>電影</div>${dramaStatsHtml(true,true)}`:''}
       <div class="stat-section-label"><span class="stat-section-icon musical"><i class="ti ti-music"></i></span>音樂劇</div>
       ${musicalStatsHtml(true)}
     </div>`;
@@ -3514,8 +3536,8 @@ function renderStats(){
 // 直接輸出 4 個 .stat 磚就好，不然會變成 .stats 裡面又疊一層 .stats，多一層沒有用的巢狀 grid。
 // compact=true（「全部」分頁合併顯示時）才需要自己包一層 .stats-compact，因為 #stats 底下
 // 這時候要放兩組（電視劇＋音樂劇），每組要各自有自己的 4 欄 grid，不能共用最外層那個 grid。
-function dramaStatsHtml(compact){
-  const dramaList=db.filter(d=>(d.category||'drama')==='drama');
+function dramaStatsHtml(compact,movies){
+  const dramaList=db.filter(d=>(d.category||'drama')==='drama' && (movies?isMovie(d):!isMovie(d)));
   const t=dramaList.length,done=dramaList.filter(d=>d.status==='done').length,on=dramaList.filter(d=>d.status==='ongoing').length,dropped=dramaList.filter(d=>d.status==='dropped').length;
   const cur=aFilter.type==='status'?aFilter.val:'';
   const itemCls=compact?'stat-compact':'stat';
@@ -3548,7 +3570,7 @@ function filterByIncompleteMusical(){
 
 function filterByStatus(val){
   // 這排統計一律代表電視劇，就算目前停留在音樂劇分頁點下去，也要直接切回影劇分頁再套用篩選。
-  setMainCategory('drama',true);
+  if(mainCategory!=='movie') setMainCategory('drama',true);
   if(!val){
     aFilter={type:'',val:''};
     document.getElementById('ftype').value='';
@@ -4918,7 +4940,7 @@ function openDetail(id){
       <div style="flex:1;min-width:0">
         <div style="font-size:20px;font-weight:700;color:#1A1A2E;line-height:1.3">${esc(d.name)}</div>
         ${d.orig?`<div style="font-size:13px;color:#999;margin-top:2px;font-weight:500">${esc(d.orig)}</div>`:''}
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">${statusBadge(d.status)}<span style="font-size:16px;font-weight:700;color:#D97706">${hasRating(d)?'⭐ '+parseFloat(d.rating).toFixed(1):'未評分'}</span>${(()=>{const namuUrl=d.namu||(d.orig?'https://namu.wiki/Search?q='+encodeURIComponent(d.orig):'');return namuUrl?`<a href="${esc(namuUrl)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#3C3489;font-weight:600;text-decoration:none;background:#EEEDFE;padding:4px 10px;border-radius:20px"><i class="ti ti-external-link"></i> 나무위키${d.namu?'':' (搜尋)'}</a>`:''})()}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">${kindBadge(d)}${statusBadge(d.status)}<span style="font-size:16px;font-weight:700;color:#D97706">${hasRating(d)?'⭐ '+parseFloat(d.rating).toFixed(1):'未評分'}</span>${(()=>{const namuUrl=d.namu||(d.orig?'https://namu.wiki/Search?q='+encodeURIComponent(d.orig):'');return namuUrl?`<a href="${esc(namuUrl)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#3C3489;font-weight:600;text-decoration:none;background:#EEEDFE;padding:4px 10px;border-radius:20px"><i class="ti ti-external-link"></i> 나무위키${d.namu?'':' (搜尋)'}</a>`:''})()}</div>
       </div>
     </div>
     ${genreList.length?`<div style="margin-bottom:.85rem">${genreList.map(g=>`<span class="ppill" onclick="filterByGenre('${esc(g)}')">${esc(g)} 🔍</span>`).join('')}</div>`:''}
@@ -5043,7 +5065,7 @@ function shareCardData(d){
   const genres=d.genres&&d.genres.length?d.genres:(d.genre?d.genre.split(',').map(g=>g.trim()).filter(Boolean):[]);
   return {
     name:d.name||'',orig:d.orig||'',tox:toxicityOf(d),scoreText:(d.status!=='dropped'&&hasRating(d))?parseFloat(d.rating).toFixed(1):'',genres,
-    platform:d.platform||'',air:d.airDate||'',episode:episodeLabel(d),
+    platform:d.platform||'',air:d.airDate||'',episode:isMovie(d)?'電影':episodeLabel(d),
     actors:d.actors||[],
     directors:pick(d.directors,d.director),
     writers:pick(d.writers,d.writer),
@@ -5868,6 +5890,7 @@ function openAdd(){
     renderSeasonBlocksContainer();
     renderSettlementSeasonTabs();
     setFormCategory('drama');
+    setFieldVal('f-movie-watch','');
     // 觀看紀錄要劇目本身先存在才有意義（新增中、還沒存檔的劇沒有 id 可以掛紀錄），
     // 就算目前是電視劇分類，新增表單也一律不顯示這個區塊，等第一次存檔完、進入編輯才會出現。
     const watchlogWrap=document.getElementById('drama-only-watchlog');
@@ -5934,9 +5957,18 @@ function openEdit(id){
     }
   }
   if(autoQ&&!isFullUrl) setTimeout(()=>searchPosters(),300);
-  setFormCategory(d.category||'drama');
+  setFormCategory(isMovie(d)?'movie':(d.category||'drama'));
   if((d.category||'drama')==='drama'){
     renderFormWatchLog(id);
+  }
+  if(isMovie(d)){
+    // 已經有觀看紀錄的電影，日期在下面的「觀看紀錄」管理；還沒有的才在這裡填第一次觀看日期
+    const has=!!(d.watchLog&&d.watchLog.length);
+    setFieldVal('f-movie-watch','');
+    const mw=document.getElementById('movie-only-watchdate');
+    if(mw) mw.style.display=has?'none':'';
+    const wl=document.getElementById('drama-only-watchlog');
+    if(wl) wl.style.display='';
   }
   if((d.category||'drama')==='musical'){
     // wait for actor list load (setFormCategory awaits it) before populating chips
@@ -5977,7 +6009,9 @@ function maybeAutoAddFirstWatchLog(d){
 }
 function saveForm(){
   if(isReadOnly)return;
-  const category=fieldVal('f-category','drama')||'drama';
+  let category=fieldVal('f-category','drama')||'drama';
+  const asMovie=category==='movie';
+  if(asMovie) category='drama';   // 電影在資料裡還是 drama，只多 kind:'movie'
 
   let name,orig;
   if(category==='musical'){
@@ -6055,12 +6089,22 @@ function saveForm(){
     const episode=episodeRaw ? parseInt(episodeRaw,10) : null;
     const cameoActors=getCastChipsData('cameo');
     data={name,orig,category,status,rating,genre:genreInput,genres,country:fieldVal('f-country').trim(),platform:fieldVal('f-platform').trim(),airDate:fieldVal('f-air'),yearDone:fieldVal('f-year'),episode,actors,cameoActors,directors,director:directors[0]||'',writers,writer:writers[0]||'',note:fieldVal('f-note').trim(),poster,namu:fieldVal('f-namu').trim()};
+    data.kind=asMovie?'movie':'';
+    if(asMovie) data.episode=null;
   }
+  // 電影填了觀看日期：直接建立第一筆觀看紀錄（月曆就是讀這個），並自動補上看完年度
+  const movieWatch=asMovie?fieldVal('f-movie-watch').trim():'';
+  const applyMovieWatch=o=>{
+    if(!movieWatch||(o.watchLog&&o.watchLog.length)) return;
+    o.watchLog=[{id:uid(),date:movieWatch,note:''}];
+    if(!o.yearDone) o.yearDone=movieWatch.slice(0,4);
+  };
   if(editId){
     const i=db.findIndex(x=>x.id===editId);
-    if(i>-1){ db[i]={...db[i],...data}; maybeAutoAddFirstWatchLog(db[i]); }
+    if(i>-1){ db[i]={...db[i],...data}; applyMovieWatch(db[i]); maybeAutoAddFirstWatchLog(db[i]); }
   }else{
     const newDrama={id:uid(),addedAt:Date.now(),...data};
+    applyMovieWatch(newDrama);
     db.unshift(newDrama);
     maybeAutoAddFirstWatchLog(newDrama);
   }
