@@ -6917,7 +6917,15 @@ function openActorPageFromWork(name){
 
 // 關閉懸浮卡片：如果是從作品詳細頁疊上來的，只關掉卡片本身，底下的作品詳細頁維持原樣；
 // 否則（從人物總表列表頁打開的）照原本邏輯改 hash 回到人物總表。
+// 演員資料庫：從某位演員頁按「返回」回到總表時，搜尋框的字一併清掉，總表回到完整清單。
+function clearActorsSearch(){
+  actorsSearchQuery='';
+  const inp=document.getElementById('actors-search-input');
+  if(inp) inp.value='';
+  if(typeof renderActorsGrid==='function') renderActorsGrid();
+}
 function closeActorPage(){
+  clearActorsSearch();
   if(actorCardOpenedFromWork){
     actorCardOpenedFromWork=false;
     const cardBg=document.getElementById('actor-card-bg');
@@ -7174,6 +7182,7 @@ function setActorCardTab(tab,name){
 // #actors        → 只顯示人物總表頁面
 // #actor/<姓名>  → 人物總表頁面當底層（若還沒開會自動打開），懸浮卡片疊在上面
 // 其他 hash      → 兩層都關閉，回到一般的畫廊畫面
+var routeWasActorPage=false;   // var：初始路由在檔案前段就會呼叫 handleRoute，let 會踩到暫時性死區
 function handleRoute(){
   const hash=location.hash||'';
   const actorMatch=hash.match(/^#actor\/(.+)$/);
@@ -7199,7 +7208,10 @@ function handleRoute(){
 
   if(actorMatch){
     renderActorPage(decodeURIComponent(actorMatch[1]));
+    routeWasActorPage=true;
   }else{
+    if(routeWasActorPage) clearActorsSearch();   // 用瀏覽器／手機的返回鍵退回總表也一樣清掉
+    routeWasActorPage=false;
     const cardBg=document.getElementById('actor-card-bg');
     if(cardBg) cardBg.classList.remove('open');
   }
@@ -7288,6 +7300,7 @@ function openActorsModal(){
 // 離開人物總表頁面，回到主畫面
 function closeActorsListPage(){
   clearSearchIfAny();
+  clearActorsSearch();
   location.hash='';
 }
 
