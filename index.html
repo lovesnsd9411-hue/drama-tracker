@@ -5169,7 +5169,14 @@ function exportNowFromReminder(){exportData()}
 let collFilter='all',collQuery='',collEditId=null,collFormOpen=false;
 const OWN_LABEL={have:'有',none:'無','':'—'};
 const OWN_STYLE={have:'background:#DCFCE7;color:#166534;border-color:#86EFAC',none:'background:#F3F4F6;color:#6B7280;border-color:#D1D5DB',' ':''};
+// 只自動列「韓文」音樂劇：原文名稱（或劇名）含韓文字，或國家欄位寫韓國。其他語言的不列，
+// 除非你已經替它記過 OST／DVD（那一列會保留）。
+const HANGUL_RE=/[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]/;
+function isKoreanMusical(d){
+  return HANGUL_RE.test(d.orig||'')||HANGUL_RE.test(d.name||'')||/韓|한국|korea/i.test(d.country||'');
+}
 function musicalsForOwned(){return db.filter(d=>d.category==='musical'&&!isPlay(d))}
+let collShowHidden=false;
 // 舊版資料（只有 types:['ost','dvd']）轉成新格式
 function normOwned(o){
   if(o&&o.types){
@@ -5180,7 +5187,7 @@ function normOwned(o){
   if(o){ if(o.ost===undefined) o.ost=''; if(o.dvd===undefined) o.dvd=''; if(o.seasonId===undefined) o.seasonId=null; if(o.year===undefined) o.year=''; }
   return o;
 }
-function ownedIsEmpty(o){return !o.ost&&!o.dvd&&!(o.note||'').trim()}
+function ownedIsEmpty(o){return !o.hidden&&!o.ost&&!o.dvd&&!(o.note||'').trim()}
 // 季度的「年度」：演出期間的起始年；沒填期間就找季度名稱裡的西元年；再不行用最早一場的觀看年
 function seasonYear(m,se){
   const r=se?parsePeriodRange(se.period):null;
@@ -5198,6 +5205,7 @@ function ownedRows(){
     getMusicalSeasons(m).forEach((se,i)=>{
       const o=ownedList.find(x=>x.musicalId===m.id&&(x.seasonId===se.id||(!x.seasonId&&i===0&&!used.has(x.id))));
       if(o) used.add(o.id);
+      if(!isKoreanMusical(m)&&!o) return;   // 非韓文的音樂劇不自動列出
       rows.push({m,se,o,mid:m.id,sid:se.id,title:m.name,orig:m.orig||'',year:seasonYear(m,se),seasonName:se.name||''});
     });
   });
@@ -5208,8 +5216,13 @@ function ownedRows(){
   });
   return rows;
 }
+// 被刪除（隱藏）的列不顯示；「已隱藏」可以還原
+function visibleOwnedRows(){
+  const all=ownedRows();
+  return {rows:collShowHidden?all:all.filter(r=>!(r.o&&r.o.hidden)),hidden:all.filter(r=>r.o&&r.o.hidden).length};
+}
 function openCollection(){
-  collFilter='all';collQuery='';collEditId=null;collFormOpen=false;
+  collFilter='all';collQuery='';collEditId=null;collFormOpen=false;collShowHidden=false;
   renderCollection();openModal('collection-modal');
 }
 function ownChip(row,field){
@@ -5221,7 +5234,8 @@ function ownChip(row,field){
 function renderCollection(){
   const body=document.getElementById('coll-body');if(!body) return;
   const q=collQuery.trim().toLowerCase();
-  let rows=ownedRows();
+  const vis=visibleOwnedRows();
+  let rows=vis.rows;
   const all=rows;
   const cnt={ost:rows.filter(r=>r.o&&r.o.ost==='have').length,dvd:rows.filter(r=>r.o&&r.o.dvd==='have').length,blank:rows.filter(r=>!r.o||(!r.o.ost&&!r.o.dvd)).length};
   if(collFilter==='ost') rows=rows.filter(r=>r.o&&r.o.ost==='have');
@@ -5237,16 +5251,16 @@ function renderCollection(){
       :`<span style="font-weight:700">${esc(r.title)}</span>`;
     const yearTag=r.year?`<span style="font-size:12px;color:#3C3489;background:#EEEDFE;border-radius:8px;padding:1px 8px;margin-left:6px;white-space:nowrap">${esc(r.year)}</span>`:'';
     const free=!m;   // 沒有卡片的列才可以編輯／刪除
-    return `<div style="display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;padding:9px 2px;border-bottom:.5px solid #F0F0F5">
+    return `<div style="display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;padding:9px 2px;border-bottom:.5px solid #F0F0F5${o&&o.hidden?';opacity:.45':''}">
       <div style="min-width:0">
         <div style="font-size:14px;line-height:1.4">${titleHtml}${yearTag}${free?'<span style="font-size:11px;color:#aaa;margin-left:6px">未建卡片</span>':''}</div>
         ${r.orig?`<div style="font-size:12px;color:#999">${esc(r.orig)}</div>`:''}
         ${o&&o.note?`<div style="font-size:12px;color:#666;margin-top:2px;white-space:pre-wrap">${esc(o.note)}</div>`:''}
       </div>
       ${ownChip(r,'ost')}${ownChip(r,'dvd')}
-      <div style="display:flex;gap:0;min-width:56px;justify-content:flex-end">
+      <div style="display:flex;gap:0;min-width:84px;justify-content:flex-end">
         ${isReadOnly?'':`<button class="icon-btn" onclick="collNote('${r.mid||''}','${r.sid||''}','${o?o.id:''}')" title="備註" style="padding:5px 6px"><i class="ti ti-note"></i></button>`}
-        ${isReadOnly||!free?'':`<button class="icon-btn" onclick="collEdit('${o.id}')" title="編輯" style="padding:5px 6px"><i class="ti ti-edit"></i></button><button class="icon-btn" onclick="collDelete('${o.id}')" title="刪除這一列" style="padding:5px 6px;color:#B91C1C"><i class="ti ti-trash"></i></button>`}
+        ${isReadOnly?'':`${free&&o?`<button class="icon-btn" onclick="collEdit('${o.id}')" title="編輯" style="padding:5px 6px"><i class="ti ti-edit"></i></button>`:''}${o&&o.hidden?`<button class="icon-btn" onclick="collRestore('${o.id}')" title="還原這一列" style="padding:5px 6px;color:#0F6E56"><i class="ti ti-arrow-back-up"></i></button>`:`<button class="icon-btn" onclick="collDeleteRow('${r.mid||''}','${r.sid||''}','${o?o.id:''}')" title="刪除這一列" style="padding:5px 6px;color:#B91C1C"><i class="ti ti-trash"></i></button>`}`}
       </div>
     </div>`;
   }).join('');
@@ -5258,8 +5272,9 @@ function renderCollection(){
       ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增</button>`}
     </div>
     ${collFormOpen?collFormHtml():''}
-    <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:8px;padding:4px 2px;font-size:11.5px;color:#999;border-bottom:1px solid #E5E5F0"><span>劇名／年度</span><span style="min-width:44px;text-align:center">OST</span><span style="min-width:44px;text-align:center">DVD</span><span style="min-width:56px"></span></div>
-    <div>${html||`<p style="font-size:13px;color:#aaa;text-align:center;padding:1.2rem 0">${all.length?'沒有符合的項目':'還沒有音樂劇資料'}</p>`}</div>`;
+    <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:8px;padding:4px 2px;font-size:11.5px;color:#999;border-bottom:1px solid #E5E5F0"><span>劇名／年度</span><span style="min-width:44px;text-align:center">OST</span><span style="min-width:44px;text-align:center">DVD</span><span style="min-width:84px"></span></div>
+    <div>${html||`<p style="font-size:13px;color:#aaa;text-align:center;padding:1.2rem 0">${all.length?'沒有符合的項目':'還沒有韓文音樂劇資料'}</p>`}</div>
+    ${vis.hidden?`<div style="text-align:center;padding:.6rem 0"><button class="icon-btn" onclick="collToggleHidden()" style="font-size:12px">${collShowHidden?'收起已刪除的列':'顯示已刪除的 '+vis.hidden+' 列（可還原）'}</button></div>`:''}`;
 }
 function collSetFilter(k){collFilter=k;renderCollection()}
 function collSetQuery(v){
@@ -5289,6 +5304,7 @@ function ownedCycleKey(key,field){
     o=normOwned({id:uid(),addedAt:Date.now(),musicalId:mid,seasonId:sid||null,year:seasonYear(m,se),title:m.name,orig:m.orig||'',note:''});
     ownedList.push(o);
   }
+  o.hidden=false;
   o[field]=OWN_NEXT[o[field]||''];
   if(ownedIsEmpty(o)&&o.musicalId) ownedList=ownedList.filter(x=>x!==o);   // 全部回到未填就不留空殼（沒有卡片的列要用刪除鈕才會消失）
   save();
@@ -5312,7 +5328,7 @@ function collNote(mid,sid,oid){
     o=normOwned({id:uid(),addedAt:Date.now(),musicalId:mid,seasonId:sid||null,year:seasonYear(m,se),title:m.name,orig:m.orig||'',note:''});
     ownedList.push(o);
   }
-  o.note=v.trim();
+  o.note=v.trim();o.hidden=false;
   if(ownedIsEmpty(o)&&o.musicalId) ownedList=ownedList.filter(x=>x!==o);
   save();renderCollection();
 }
@@ -5349,6 +5365,31 @@ function collSave(){
     ownedList.push(normOwned({id:uid(),addedAt:Date.now(),...data}));
   }
   save();collFormOpen=false;collEditId=null;renderCollection();
+}
+function collToggleHidden(){collShowHidden=!collShowHidden;renderCollection()}
+function collRestore(id){
+  const o=ownedList.find(x=>x.id===id);if(!o) return;
+  o.hidden=false;
+  if(ownedIsEmpty(o)&&o.musicalId) ownedList=ownedList.filter(x=>x!==o);
+  save();renderCollection();
+}
+// 刪除任何一列：沒有卡片的列會整列移除；有卡片的列只是「從清單隱藏」（卡片本身不會動，可以從「已刪除」還原）
+function collDeleteRow(mid,sid,oid){
+  if(isReadOnly) return;
+  let o=oid?ownedList.find(x=>x.id===oid):null;
+  const m=mid?db.find(d=>d.id===mid):null;
+  const name=m?m.name:(o?o.title:'');
+  if(!confirm(`確定要把「${name}」這一列從清單刪除嗎？`+(m?'\n（只是從收藏清單隱藏，音樂劇卡片不會被刪除，之後可以還原。）':''))) return;
+  if(!m){ ownedList=ownedList.filter(x=>x!==o); }
+  else{
+    if(!o){
+      const seasons=getMusicalSeasons(m),se=seasons.find(x=>x.id===sid);
+      o=normOwned({id:uid(),addedAt:Date.now(),musicalId:mid,seasonId:sid||null,year:seasonYear(m,se),title:m.name,orig:m.orig||'',note:''});
+      ownedList.push(o);
+    }
+    o.ost='';o.dvd='';o.note='';o.hidden=true;
+  }
+  save();renderCollection();
 }
 function collDelete(id){
   if(isReadOnly) return;
