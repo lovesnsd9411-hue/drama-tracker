@@ -603,6 +603,9 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
           <button class="more-menu-item" onclick="filterByIncompleteMusical();closeMoreMenu()"><i class="ti ti-alert-circle"></i> 檢查音樂劇未完成資料</button>
           <button class="more-menu-item" onclick="openOverdueModal();closeMoreMenu()"><i class="ti ti-alert-triangle"></i> 逾期未觀看總覽</button>
           <div class="more-menu-divider"></div>
+          <div class="more-menu-section">收藏</div>
+          <button class="more-menu-item" onclick="openCollection();closeMoreMenu()"><i class="ti ti-disc"></i> OST／DVD 收藏</button>
+          <div class="more-menu-divider"></div>
           <div class="more-menu-section">備份與分享</div>
           <button class="more-menu-item" onclick="openBackupModal();closeMoreMenu()"><i class="ti ti-cloud-upload"></i> 備份與還原</button>
           <button class="more-menu-item" onclick="exportData();closeMoreMenu()"><i class="ti ti-download"></i> 匯出</button>
@@ -938,6 +941,25 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
       <button class="icon-btn" onclick="closeModal('share-modal')">關閉</button>
       <button class="btn-primary" id="share-generate-btn" onclick="generateShareLink()">產生連結</button>
     </div>
+  </div>
+</div>
+
+<!-- OST／DVD 收藏清單：有看過的音樂劇可以連到卡片；沒看過但有買的，只存在這份清單，不用另外建卡片 -->
+<div class="modal-bg" id="collection-modal">
+  <div class="modal" style="width:min(560px,96vw)">
+    <div class="modal-title"><i class="ti ti-disc"></i> OST／DVD 收藏</div>
+    <div id="coll-body"></div>
+    <div class="mfooter">
+      <button class="icon-btn" onclick="closeModal('collection-modal')">關閉</button>
+    </div>
+  </div>
+</div>
+
+<div id="export-reminder" style="display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:3000;width:min(460px,92vw);background:#1A1A2E;color:#fff;border-radius:14px;padding:.9rem 1rem;box-shadow:0 8px 28px rgba(0,0,0,.28);font-size:13.5px;line-height:1.6">
+  <div id="export-reminder-text" style="margin-bottom:.6rem"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end">
+    <button class="icon-btn" onclick="snoozeExportReminder()" style="background:transparent;color:#ddd;border-color:#555">7 天後再提醒</button>
+    <button class="btn-primary" onclick="exportNowFromReminder()">立即匯出備份</button>
   </div>
 </div>
 
@@ -1281,6 +1303,21 @@ const TMDB_IMG='https://image.tmdb.org/t/p/w300';
 const TMDB_SEARCH='https://api.themoviedb.org/3/search/tv';
 const RATINGS=[5.0,4.8,4.5,4.2,4.0,3.8,3.5,3.0,2.5,2.0,1.5,1.0,0.0];
 const NY=new Date().getFullYear();
+// ── OST／DVD 收藏清單 ──
+// 收藏清單跟作品資料放在同一份雲端資料裡（多存一筆特殊紀錄），這樣不用另外建資料表、
+// 備份／匯出／還原也會一起帶著走。程式執行時 db 裡不會有這筆（takeOwned 會先抽出來），
+// 只有存檔、備份、匯出的瞬間才用 dbForSave() 併回去。
+const OWNED_ID='__owned_collection__';
+let ownedList=[];
+function takeOwned(arr,apply=true){
+  if(!Array.isArray(arr)) return [];
+  const rec=arr.find(x=>x&&x.id===OWNED_ID);
+  if(rec&&apply) ownedList=Array.isArray(rec.items)?rec.items:[];
+  return arr.filter(x=>!(x&&x.id===OWNED_ID));
+}
+function dbForSave(){
+  return ownedList.length?[...db,{id:OWNED_ID,category:'collection',items:ownedList}]:db;
+}
 let db=[],editId=null,aFilter={type:'',val:''},aSort='rating-year',pFilter=null,viewMode='gallery';
 // 音樂劇月曆：目前顯示的年/月，預設今天所在的月份；格狀／列表二選一，不綁裝置寬度，
 // 只先依螢幕寬度給個合理預設（窄螢幕預設列表比較好讀），使用者可以自己切換覆蓋掉這個預設。
@@ -1484,15 +1521,15 @@ async function loadFromCloud(){
     if(error) throw error;
     if(data&&data.length){
       sbRowId=data[0].id;
-      db=data[0].data||[];
+      db=takeOwned(data[0].data||[]);
       setSyncStatus('☁️ 已同步','#0F6E56');
     }else{
       // 這個帳號還沒有自己的資料列——多半是剛註冊的新使用者，從空清單開始，
       // 不套用 seedData() 的示範資料（那是給完全連不上雲端時的離線 fallback 用的）。
       let localData=[];
       try{localData=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{}
-      db=localData;
-      const {data:inserted,error:insErr}=await sb.from('dramas').insert({data:db}).select('id').single();
+      db=takeOwned(localData);
+      const {data:inserted,error:insErr}=await sb.from('dramas').insert({data:dbForSave()}).select('id').single();
       if(insErr) throw insErr;
       sbRowId=inserted.id;
       setSyncStatus('☁️ 已同步','#0F6E56');
@@ -1500,7 +1537,7 @@ async function loadFromCloud(){
   }catch(e){
     console.error('Cloud load failed, falling back to local storage',e);
     setSyncStatus('⚠️ 離線模式','#B91C1C');
-    try{db=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{db=[]}
+    try{db=takeOwned(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch{db=[]}
     if(!db.length) seedData();
   }
   hideAuthGateScreen();
@@ -1688,6 +1725,7 @@ function reconcileOnLoad(){
   // 延後到整份腳本都初始化完再跑（有些輔助常數宣告在檔案後面）
   setTimeout(()=>{
     try{
+      checkExportReminder();
       if(isGuestMode||isReadOnly) return;
       const fixes=reconcileAllMusicals();
       if(fixes.length||fixes.derived){
@@ -2404,13 +2442,13 @@ function load(){
 
 function save(){
   // always keep a local backup copy
-  localStorage.setItem(KEY,JSON.stringify(db));
+  localStorage.setItem(KEY,JSON.stringify(dbForSave()));
   if(!sb||sbRowId===null){return}
   clearTimeout(saveDebounce);
   setSyncStatus('☁️ 儲存中…','#888');
   saveDebounce=setTimeout(async()=>{
     try{
-      const {error}=await sb.from('dramas').update({data:db}).eq('id',sbRowId);
+      const {error}=await sb.from('dramas').update({data:dbForSave()}).eq('id',sbRowId);
       if(error) throw error;
       setSyncStatus('☁️ 已同步','#0F6E56');
     }catch(e){
@@ -3987,6 +4025,12 @@ function renderSeasonScopedCast(d,seasonVal){
 }
 
 function renderMusicalDetail(d){
+  setTimeout(()=>{   // 詳細頁畫好後，把 OST／DVD 收藏標記插在標題區塊下面
+    const dc=document.getElementById('detail-content');
+    if(!dc||!dc.firstElementChild||document.getElementById('owned-row')) return;
+    const html=ownedRowHtml(d);
+    if(html) dc.firstElementChild.insertAdjacentHTML('afterend',html);
+  },0);
   const posterUrl=posterSrc(d);
   const posterHtml=posterUrl
     ?`<img src="${esc(posterUrl)}" style="width:110px;height:165px;object-fit:cover;border-radius:12px;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,.15)" loading="lazy">`
@@ -5088,6 +5132,181 @@ function openDetail(id){
   favBtn.style.color=d.favorite?'#F59E0B':'';
   favBtn.onclick=()=>{toggleFavorite(id);openDetail(id);};
   openModal('detail-modal');
+}
+
+
+// ===== 備份提醒：超過 30 天沒有「自己下載一份」就提醒（雲端自動備份跟資料在同一個地方，不算） =====
+const EXPORT_KEY='last-export-at', EXPORT_SNOOZE_KEY='export-remind-snooze-until', EXPORT_REMIND_DAYS=30;
+function markExported(){
+  try{localStorage.setItem(EXPORT_KEY,String(Date.now()));localStorage.removeItem(EXPORT_SNOOZE_KEY)}catch(e){}
+  const box=document.getElementById('export-reminder'); if(box) box.style.display='none';
+}
+function checkExportReminder(){
+  try{
+    if(isReadOnly||(typeof isGuestMode!=='undefined'&&isGuestMode)||!db.length) return;
+    const last=parseInt(localStorage.getItem(EXPORT_KEY)||'0',10);
+    const snooze=parseInt(localStorage.getItem(EXPORT_SNOOZE_KEY)||'0',10);
+    const days=last?Math.floor((Date.now()-last)/86400000):null;
+    if(last&&days<EXPORT_REMIND_DAYS) return;
+    if(snooze>Date.now()) return;
+    document.getElementById('export-reminder-text').textContent=last
+      ?`已經 ${days} 天沒有自己匯出備份了。雲端的自動備份跟資料放在同一個地方，建議下載一份存到自己的電腦或雲端硬碟。`
+      :'你還沒有自己匯出過備份。雲端的自動備份跟資料放在同一個地方，建議下載一份存到自己的電腦或雲端硬碟。';
+    document.getElementById('export-reminder').style.display='';
+  }catch(e){console.error(e)}
+}
+function snoozeExportReminder(){
+  try{localStorage.setItem(EXPORT_SNOOZE_KEY,String(Date.now()+7*86400000))}catch(e){}
+  document.getElementById('export-reminder').style.display='none';
+}
+function exportNowFromReminder(){exportData()}
+
+// ===== OST／DVD 收藏清單 =====
+// 每一筆：{id, types:['ost','dvd'], musicalId|null, title, orig, note, addedAt}
+//   · musicalId 有值＝連到已有的音樂劇卡片（清單上點得進去，名稱以卡片為準）
+//   · musicalId 為 null＝沒看過但有買的，只存在清單裡，不需要卡片
+let collFilter='all',collQuery='',collEditId=null,collFormOpen=false;
+const COLL_TYPES={ost:{label:'OST',icon:'ti-music',color:'#6D28D9',bg:'#EDE9FE'},dvd:{label:'DVD',icon:'ti-disc',color:'#B45309',bg:'#FEF3C7'}};
+function musicalsForOwned(){return db.filter(d=>d.category==='musical')}
+function findOwnedByMusical(mid){return ownedList.find(o=>o.musicalId===mid)}
+function ownedDisplay(o){
+  const m=o.musicalId?db.find(d=>d.id===o.musicalId):null;
+  return {m,title:m?m.name:(o.title||''),orig:m?(m.orig||''):(o.orig||'')};
+}
+function openCollection(){
+  collFilter='all';collQuery='';collEditId=null;collFormOpen=false;
+  renderCollection();openModal('collection-modal');
+}
+function renderCollection(){
+  const body=document.getElementById('coll-body');if(!body) return;
+  const q=collQuery.trim().toLowerCase();
+  let list=ownedList.map(o=>({o,...ownedDisplay(o)}));
+  if(collFilter!=='all') list=list.filter(x=>x.o.types.includes(collFilter));
+  if(q) list=list.filter(x=>(x.title+' '+x.orig+' '+(x.o.note||'')).toLowerCase().includes(q));
+  list.sort((a,b)=>a.title.localeCompare(b.title,'zh-Hant'));
+  const cnt=t=>ownedList.filter(o=>o.types.includes(t)).length;
+  const chip=(k,l)=>`<button type="button" class="chip${collFilter===k?' chip-filter':''}" onclick="collSetFilter('${k}')" style="cursor:pointer">${l}</button>`;
+  const rows=list.map(x=>{
+    const o=x.o,m=x.m;
+    const badges=o.types.map(k=>`<span class="badge" style="background:${COLL_TYPES[k].bg};color:${COLL_TYPES[k].color}"><i class="ti ${COLL_TYPES[k].icon}" style="font-size:11px;margin-right:3px"></i>${COLL_TYPES[k].label}</span>`).join(' ');
+    const poster=m&&posterSrc(m)?`<img src="${esc(posterSrc(m))}" style="width:36px;height:54px;object-fit:cover;border-radius:6px;flex-shrink:0">`:`<div style="width:36px;height:54px;border-radius:6px;background:#F0F0F5;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#bbb"><i class="ti ti-disc"></i></div>`;
+    const titleHtml=m
+      ?`<a href="javascript:void(0)" onclick="collOpenCard('${m.id}')" style="color:#3C3489;font-weight:700;text-decoration:none">${esc(x.title)} <i class="ti ti-external-link" style="font-size:12px"></i></a>`
+      :`<span style="font-weight:700">${esc(x.title)}</span>`;
+    return `<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 2px;border-bottom:.5px solid #F0F0F5">
+      ${poster}
+      <div style="flex:1;min-width:0">
+        <div style="font-size:14px;line-height:1.4">${titleHtml}</div>
+        ${x.orig?`<div style="font-size:12px;color:#999">${esc(x.orig)}</div>`:''}
+        <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${badges}${m?'':'<span style="font-size:11px;color:#aaa">未建卡片</span>'}</div>
+        ${o.note?`<div style="font-size:12.5px;color:#666;margin-top:4px;white-space:pre-wrap">${esc(o.note)}</div>`:''}
+      </div>
+      <div style="display:flex;gap:2px;flex-shrink:0">
+        <button class="icon-btn" onclick="collEdit('${o.id}')" title="編輯" style="padding:5px 8px"><i class="ti ti-edit"></i></button>
+        <button class="icon-btn" onclick="collDelete('${o.id}')" title="刪除" style="padding:5px 8px;color:#B91C1C"><i class="ti ti-trash"></i></button>
+      </div>
+    </div>`;
+  }).join('');
+  body.innerHTML=`
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all',`全部 ${ownedList.length}`)}${chip('ost','OST '+cnt('ost'))}${chip('dvd','DVD '+cnt('dvd'))}</div>
+    <div style="display:flex;gap:8px;margin-bottom:.6rem">
+      <input type="text" placeholder="搜尋劇名、備註…" value="${esc(collQuery)}" oninput="collSetQuery(this.value)" autocomplete="off" style="flex:1;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px">
+      ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增</button>`}
+    </div>
+    ${collFormOpen?collFormHtml():''}
+    <div>${rows||`<p style="font-size:13px;color:#aaa;text-align:center;padding:1.2rem 0">${ownedList.length?'沒有符合的項目':'還沒有收藏。按「新增」開始記錄，或到音樂劇卡片頁直接標記有 OST／DVD。'}</p>`}</div>`;
+}
+function collSetFilter(k){collFilter=k;renderCollection()}
+function collSetQuery(v){
+  collQuery=v;renderCollection();
+  const inp=document.querySelector('#coll-body input[type=text]');
+  if(inp){inp.focus();inp.setSelectionRange(v.length,v.length)}
+}
+function collOpenCard(id){closeModal('collection-modal');openDetail(id)}
+function collFormHtml(){
+  const o=collEditId?ownedList.find(x=>x.id===collEditId):null;
+  const disp=o?ownedDisplay(o):{title:'',orig:''};
+  const has=k=>o?o.types.includes(k):false;
+  const opts=musicalsForOwned().map(m=>`<option value="${esc(m.name)}">${esc(m.orig||'')}</option>`).join('');
+  return `<div style="background:#F8F8FC;border:1px solid #E5E5F0;border-radius:12px;padding:.8rem;margin-bottom:.8rem">
+    <div class="field" style="margin-bottom:.6rem"><label>劇名</label>
+      <input type="text" id="coll-title" list="coll-title-list" value="${esc(disp.title)}" oninput="collTitleHint()" placeholder="輸入劇名；有看過的會自動連到卡片" autocomplete="off">
+      <datalist id="coll-title-list">${opts}</datalist>
+      <div id="coll-hint" style="font-size:11.5px;margin-top:4px"></div>
+    </div>
+    <div class="field" style="margin-bottom:.6rem" id="coll-orig-wrap"><label>韓文原名（沒有卡片時才需要，可留空）</label><input type="text" id="coll-orig" value="${esc(o&&!o.musicalId?(o.orig||''):'')}" autocomplete="off"></div>
+    <div style="display:flex;gap:16px;margin-bottom:.6rem;font-size:14px">
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="coll-ost" ${has('ost')?'checked':''}> OST</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="coll-dvd" ${has('dvd')?'checked':''}> DVD</label>
+    </div>
+    <div class="field" style="margin-bottom:.6rem"><label>備註（版本、演出年份、卡司、購入處…）</label><textarea id="coll-note" rows="2" style="width:100%;box-sizing:border-box">${esc(o?o.note||'':'')}</textarea></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="icon-btn" onclick="collCloseForm()">取消</button>
+      <button class="btn-primary" onclick="collSave()">儲存</button>
+    </div>
+  </div>`;
+}
+function collMatchMusical(title){
+  const t=(title||'').trim().toLowerCase();
+  if(!t) return null;
+  return musicalsForOwned().find(m=>(m.name||'').trim().toLowerCase()===t||(m.orig||'').trim().toLowerCase()===t)||null;
+}
+function collTitleHint(){
+  const m=collMatchMusical(fieldVal('coll-title'));
+  const el=document.getElementById('coll-hint'),w=document.getElementById('coll-orig-wrap');
+  if(w) w.style.display=m?'none':'';
+  if(el) el.innerHTML=m?'<span style="color:#0F6E56">✓ 已連結到音樂劇卡片</span>':(fieldVal('coll-title').trim()?'<span style="color:#888">沒有對應的卡片：只會存在這份清單裡，不會另外建卡片</span>':'');
+}
+function collOpenForm(){collEditId=null;collFormOpen=true;renderCollection();collTitleHint()}
+function collEdit(id){collEditId=id;collFormOpen=true;renderCollection();collTitleHint();document.getElementById('coll-body').scrollIntoView({block:'start'})}
+function collCloseForm(){collFormOpen=false;collEditId=null;renderCollection()}
+function collSave(){
+  if(isReadOnly) return;
+  const title=fieldVal('coll-title').trim();
+  const types=['ost','dvd'].filter(k=>document.getElementById('coll-'+k).checked);
+  if(!title){alert('請輸入劇名');return}
+  if(!types.length){alert('請至少勾選 OST 或 DVD');return}
+  const m=collMatchMusical(title);
+  const data={types,musicalId:m?m.id:null,title:m?m.name:title,orig:m?(m.orig||''):fieldVal('coll-orig').trim(),note:fieldVal('coll-note').trim()};
+  if(collEditId){
+    const i=ownedList.findIndex(x=>x.id===collEditId);
+    if(i>-1) ownedList[i]={...ownedList[i],...data};
+  }else{
+    // 同一部有卡片的劇只留一筆：已存在就合併類型，不重複建立
+    const dup=m?findOwnedByMusical(m.id):null;
+    if(dup){dup.types=[...new Set([...dup.types,...types])];if(data.note) dup.note=dup.note?dup.note+'\n'+data.note:data.note}
+    else ownedList.push({id:uid(),addedAt:Date.now(),...data});
+  }
+  save();collFormOpen=false;collEditId=null;renderCollection();
+}
+function collDelete(id){
+  if(isReadOnly) return;
+  const o=ownedList.find(x=>x.id===id);if(!o) return;
+  if(!confirm(`確定要從收藏清單移除「${ownedDisplay(o).title}」嗎？（不會動到音樂劇卡片）`)) return;
+  ownedList=ownedList.filter(x=>x.id!==id);
+  save();renderCollection();
+}
+// 音樂劇卡片上的快速標記：有 OST／DVD 就點一下，清單裡會自動出現並連到這張卡片
+function ownedRowHtml(d){
+  if(isReadOnly) return '';
+  const o=findOwnedByMusical(d.id);
+  const btn=k=>{
+    const on=o&&o.types.includes(k),c=COLL_TYPES[k];
+    return `<button type="button" onclick="toggleOwned('${d.id}','${k}')" style="cursor:pointer;display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:20px;font-size:12.5px;font-weight:600;font-family:inherit;border:1.5px solid ${on?c.color:'#D5D5E0'};background:${on?c.bg:'#fff'};color:${on?c.color:'#999'}"><i class="ti ${on?'ti-check':c.icon}"></i> ${c.label}${on?' 已收藏':''}</button>`;
+  };
+  return `<div id="owned-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-.2rem 0 1rem"><span style="font-size:12px;color:#999">收藏</span>${btn('ost')}${btn('dvd')}${o?`<a href="javascript:void(0)" onclick="closeModal('detail-modal');openCollection()" style="font-size:12px;color:#3C3489;text-decoration:none">看收藏清單 ›</a>`:''}</div>`;
+}
+function toggleOwned(mid,type){
+  if(isReadOnly) return;
+  const d=db.find(x=>x.id===mid);if(!d) return;
+  let o=findOwnedByMusical(mid);
+  if(!o){ownedList.push({id:uid(),addedAt:Date.now(),types:[type],musicalId:mid,title:d.name,orig:d.orig||'',note:''})}
+  else if(o.types.includes(type)) o.types=o.types.filter(k=>k!==type);   // 兩種都取消後，這一筆會在下面被清掉
+  else o.types.push(type);
+  ownedList=ownedList.filter(x=>x.types.length);
+  save();
+  const row=document.getElementById('owned-row');
+  if(row) row.outerHTML=ownedRowHtml(d)||'';
 }
 
 // ===== 一鍵複製「SHENNONG LAB｜觀劇紀錄」貼文格式（原始心得文，不經過 AI） =====
@@ -6239,11 +6458,12 @@ function toggleFavorite(id,event){
   d.favorite=!d.favorite;
   save();render();
 }
-function exportData(){const b=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`追劇清單_${new Date().toISOString().slice(0,10)}.json`;a.click()}
+function exportData(){markExported();const b=new Blob([JSON.stringify(dbForSave(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`追劇清單_${new Date().toISOString().slice(0,10)}.json`;a.click()}
 // 匯入不是「選了檔案就整批覆蓋」，而是先比對檔案跟目前資料的差異（新增/更新/不變/只存在於
 // 目前資料幾筆），使用者確認後可以選「合併匯入」（保留其他現有資料，只套用檔案裡的新增/更新，
 // 比較安全）或「整批覆蓋」（跟以前一樣，完全比照檔案內容，檔案沒有的資料會被刪除）——避免
 // 不小心拿一份舊的/局部的匯出檔案，一按確認就把新資料蓋掉。
+let pendingImportOwned=null;
 let pendingImportData=null; // 匯入預覽期間暫存解析出來的陣列，確認套用前不會真的寫進 db
 function importData(e){
   if(isReadOnly)return;
@@ -6254,7 +6474,9 @@ function importData(e){
     try{
       const d=JSON.parse(ev.target.result);
       if(!Array.isArray(d))throw 0;
-      openImportPreview(d);
+      const rec=d.find(x=>x&&x.id===OWNED_ID);
+      pendingImportOwned=rec&&Array.isArray(rec.items)?rec.items:null;
+      openImportPreview(takeOwned(d,false));
     }catch{
       alert(t('格式不正確，請匯入之前匯出的 JSON 檔'));
     }
@@ -6292,7 +6514,7 @@ function openImportPreview(incoming){
   openModal('import-preview-modal');
 }
 function closeImportPreview(){
-  pendingImportData=null;
+  pendingImportData=null;pendingImportOwned=null;
   closeModal('import-preview-modal');
 }
 function confirmImportMerge(){
@@ -6300,6 +6522,11 @@ function confirmImportMerge(){
   const currentMap=new Map(db.map(d=>[d.id,d]));
   pendingImportData.forEach(item=>currentMap.set(item.id,item));
   db=[...currentMap.values()];
+  if(pendingImportOwned){   // 收藏清單也合併：同一筆以匯入檔為準，其餘保留
+    const m=new Map(ownedList.map(o=>[o.id,o]));
+    pendingImportOwned.forEach(o=>m.set(o.id,o));
+    ownedList=[...m.values()];
+  }
   save();
   closeImportPreview();
   render();
@@ -6307,6 +6534,7 @@ function confirmImportMerge(){
 function confirmImportOverwrite(){
   if(isReadOnly||!pendingImportData)return;
   db=pendingImportData;
+  if(pendingImportOwned) ownedList=pendingImportOwned;
   save();
   closeImportPreview();
   render();
@@ -6328,7 +6556,7 @@ const BACKUP_KEEP_COUNT=30;
 async function performBackup(){
   if(!sb||!currentUserId) return false;
   try{
-    const json=JSON.stringify(db);
+    const json=JSON.stringify(dbForSave());
     const blob=new Blob([json],{type:'application/json'});
     const path=`${currentUserId}/${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
     const {error}=await sb.storage.from(BACKUP_BUCKET).upload(path,blob,{contentType:'application/json'});
@@ -6423,6 +6651,7 @@ async function downloadBackup(name){
     a.href=URL.createObjectURL(data);
     a.download=`追劇清單備份_${name}`;
     a.click();
+    markExported();
   }catch(e){
     console.error('Download backup failed',e);
     alert(t('下載失敗'));
@@ -6439,7 +6668,7 @@ async function restoreBackup(name){
     const text=await data.text();
     const parsed=JSON.parse(text);
     if(!Array.isArray(parsed)) throw new Error('bad format');
-    db=parsed;
+    db=takeOwned(parsed);
     save();render();
     closeModal('backup-modal');
     alert(t('還原完成！'));
@@ -6593,7 +6822,7 @@ async function loadSharedData(){
     if(error) throw error;
     const row=data&&data.length?data[0]:null;
     if(!row||!row.data){ showExpiredScreen(); return; }
-    db=row.data||[];
+    db=takeOwned(row.data||[],false);   // 收藏清單是私人的，分享連結的訪客看不到
     guestShareScope=row.share_scope==='all'?'all':'drama';
     if(guestShareScope==='drama') document.body.classList.add('guest-hide-musical');
     setSyncStatus('👀 唯讀模式','#888');
@@ -6835,7 +7064,7 @@ if(initSupabase()){
   showExpiredScreen();
 }else{
   setSyncStatus('⚠️ 離線模式','#B91C1C');
-  try{db=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{db=[]}
+  try{db=takeOwned(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch{db=[]}
   if(!db.length) seedData();
   reconcileOnLoad();
   stripMusicalDataForGuest();
