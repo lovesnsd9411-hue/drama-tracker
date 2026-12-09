@@ -5286,7 +5286,7 @@ function renderCollection(){
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部 '+all.length)}${chip('ost','有 OST '+cnt.ost)}${chip('dvd','有 DVD '+cnt.dvd)}${chip('blank','未填 '+cnt.blank)}</div>
     <div style="display:flex;gap:8px;margin-bottom:.6rem">
       <input type="text" placeholder="搜尋劇名、年度、備註…" value="${esc(collQuery)}" oninput="collSetQuery(this.value)" autocomplete="off" style="flex:1;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px">
-      ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增</button>`}
+      ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增</button>`}${isReadOnly?'':`<button class="icon-btn" onclick="importOstSheet()" style="white-space:nowrap;font-size:12px" title="匯入 Google 表格整理的 OST">匯入表格</button>`}
     </div>
     ${collFormOpen?collFormHtml():''}
     <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:8px;padding:4px 2px;font-size:11.5px;color:#999;border-bottom:1px solid #E5E5F0"><span>劇名／年度</span><span style="min-width:44px;text-align:center">OST</span><span style="min-width:44px;text-align:center">DVD</span><span style="min-width:112px"></span></div>
@@ -5458,6 +5458,47 @@ function ownedRowHtml(d){
     return `<div style="display:flex;gap:8px;align-items:center"><span style="font-size:12.5px;color:#666;min-width:72px">${y?esc(y)+' 年':esc(se.name||'')}${seasons.length>1&&y&&se.name?` <span style="color:#aaa;font-size:11px">${esc(se.name)}</span>`:''}</span><span style="font-size:11.5px;color:#999">OST</span>${ownCell(row,'ost')}<span style="font-size:11.5px;color:#999">DVD</span>${ownCell(row,'dvd')}<button class="icon-btn" onclick="collLink('${d.id}','${se.id}','${o?o.id:''}')" title="OST／DVD 連結" style="padding:5px 6px"><i class="ti ti-link"></i></button></div>`;
   }).join('');
   return `<div id="owned-row" style="margin:-.2rem 0 1rem;padding:.6rem .8rem;background:#F8F8FC;border-radius:12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;color:#999;font-weight:700">OST／DVD 收藏</span><a href="javascript:void(0)" onclick="closeModal('detail-modal');openCollection()" style="font-size:12px;color:#3C3489;text-decoration:none">看完整清單 ›</a></div>${lines}</div>`;
+}
+
+
+// ===== 一次性匯入：Google 表格整理的 OST 清單 =====
+const OST_IMPORT_ROWS=[["2017","스모크","再觀",0,""],["2018","스모크 OST","再觀",0,""],["2020","시데레우스 실황OST","販賣",0,""],["2020","전설의 리틀 농구단 스튜디오 OST","販賣",0,""],["2021","문스토리 스튜디오 OST","販賣",0,""],["2021","이토록 보통의 미니 OST","贈送",0,""],["2021","이토록 보통의 스튜디오 OST","販賣",0,""],["2022","난쟁이들 실황 미니 OST","贈送",0,""],["2022","미아 파밀리아 실황 OST","再觀",0,""],["2022","미오 프라텔로 실황 OST","再觀",0,""],["2022","브론테 미니 실황 OST","再觀",0,""],["2022","비더슈탄트 실황 OST","再觀",0,""],["2022","사의찬미 10주년 실황 OST","再觀",1,""],["2022","여신님이 보고 계셔 실황 OST","再觀",0,""],["2022","웨스턴 스토리 실황 OST","再觀",0,""],["2022","은하철도의 밤 스튜디오 OST","販賣",0,""],["2023","라흐헤스트 스튜디오 OST","販賣",0,""],["2023","문스토리 실황 OST","再觀",0,""],["2023","비더슈탄트 실황 미니 OST","再觀",0,""],["2023","사칠 OST","再觀",0,""],["2023","타오르는 어둠 속에서 실황 OST","再觀",1,""],["2023","후크 실황 OST","販賣",0,""],["","은하철도의 밤 실황 미니 OST","再觀",0,""],["2024","드라이플라워 미니실황 OST","再觀",0,""],["2024","시데레우스 OST","販賣",1,""],["2024","웨스턴 스토리 실황 OST","再觀",0,""],["2024","유진과유진 실황 OST","販賣",0,""],["2024","홍련 실황 OST","販賣",0,""],["","미아파밀리아 OST","再觀",1,""],["","종의기원 실황 OST","再觀",0,""],["2025","관부연락선 OST","再觀",1,""],["2025","그레이하우스 실황 OST","再觀",1,""],["2025","긴긴밤 실황 OST","再觀",0,""],["2025","니진스키 실황 OST","再觀",0,""],["2025","데카브리 OST","再觀",1,""],["2025","등등곡 OST","再觀",1,""],["2025","라파치니의 정원 실황 OST","再觀",0,""],["2025","라흐헤스트 OST","再觀",0,""],["2025","랭보 실황 OST","再觀",1,""],["2025","마하고니 실황 OST","再觀",0,""],["2025","모리스 실황 OST","再觀",0,""],["2025","무명, 준희 실황 OST","再觀",0,""],["2025","민들레피리 실황 OST","再觀",0,""],["2025","붉은정원 OST","再觀",0,""],["2025","쉐도우 스튜디오 OST","販賣",1,""],["2025","스트라빈스키 멜로디","贈送",0,""],["2025","스트라빈스키 스튜디오 OST","販賣",0,""],["2025","스트라빈스키 실황 OST","再觀",0,""],["2025","아몬드 미니 실황 OST","再觀",0,""],["2025","연극 미러 웨딩앨범북 보이스","再觀",0,""],["2025","올랜도 in 버지니아 실황 OST","再觀",0,""],["2025","와일드그레이 OST","再觀",0,""],["2025","윌리엄과 윌리엄의 윌리엄들 미니 실황 OST","再觀",0,""],["2025","이솝이야기 실황OST","再觀",1,""],["2025","이터니티 실황 OST","販賣",0,""],["2025","조선의 복서 (SC OST)","販賣",0,""],["2025","조선의 복서 (show cript)","販賣",0,""],["2025","조선의 복서 실황OST","再觀",0,""],["2025","타조소년들 실황 OST","再觀",1,""],["2025","트레드밀 미니 실황 OST","贈送",1,""],["2025","트레이스유 실황 OST","再觀",0,""],["","로빈 실황 OST","再觀",1,""],["","매드해터 _ 미친 모자장수 이야기 실황 OST","再觀",0,""],["","보더라인 미니 OST","再觀",0,""],["","엘리펀트 송 OST","再觀",1,""],["","은하철도의 밤 미니 실황 OST","再觀",1,""],["","타오르는 어둠속에서 실황 OST","再觀",1,""],["","팬레터 10주년 연주집","再觀",1,""],["","프라테르니테 실황 OST","再觀",1,""],["2026","A여고 사서의 영광과 비극 실황 OST","再觀",0,""],["2026","곤투모로우 실황 미니 OST","贈送",0,""],["2026","더 라스트맨 실황 OST (찬존자)","再觀",1,""],["","더 라스트맨 실황 OST (온존자)","再觀",0,""],["","더 라스트맨 실황 OST (후존자)","再觀",0,""],["2026","더 테일 에이프릴 풀스 실황 OST","再觀",0,""],["2026","더 펜 실황 OST","再觀",0,""],["2026","디아길레프 미니 실황 OST","再觀",1,""],["2026","라져 실황 OST","再觀",1,""],["2026","브라더스 까라마조프 실황 OST","再觀",0,""],["2026","블랙메리포핀스 실황 OST","再觀",0,""],["2026","비스티 실황 OST","再觀",0,""],["2026","사의찬미 1차팀 실황 OST","再觀",0,""],["2026","소년의 초상 실황 OST","再觀",1,""],["2026","스트라빈스키 실황 OST","再觀",1,""],["2026","어둑시니 실황 OST","再觀",0,""],["2026","인화 미니 실황 OST","再觀",0,""],["2026","제임스 바이런 딘 미니 실황 OST","再觀",0,""],["2026","팬레터 앵콜 연주집","再觀",1,""],["2026","펑크 미니 실황 OST","再觀",0,""],["2026","홍련 미니 실황 OST","再觀",1,""],["","어쩌면 해피엔딩 10주년 기념 OST","販賣",1,""],["2026","瘋帽","再觀",0,"https://drive.google.com/drive/folders/1L4ytWuIuEl6ig4KTccg-coC191hT7OSE?usp=drive_link"],["","薛西佛斯","再觀",0,"https://drive.google.com/drive/folders/1B7YSYKae0ZwIGBVlMR4BSsWRZtjx2CaV?usp=drive_link"]];   // [年度, 品項名稱, 方式, 實體(1/0), 連結]
+function ostImportKey(t){return String(t).toLowerCase().replace(/\(.*?\)/g,'').replace(/(스튜디오|실황|미니|연주집|멜로디|ost|\d+주년|\d+차팀|앵콜|기념|\s|[_,.\-]|in)/gi,'')}
+function importOstSheet(){
+  if(isReadOnly) return;
+  const ex=new Set(ownedList.map(o=>o.src).filter(Boolean));
+  const todo=OST_IMPORT_ROWS.filter(r=>!ex.has(r[0]+'|'+r[1]));
+  if(!todo.length){alert('表格資料已經匯入過了');return}
+  if(!confirm('要把表格的 '+todo.length+' 筆 OST 整理進清單嗎？\n名稱對得上卡片的會歸到那張卡片的該年度，其餘新增成「未建卡片」的列。可以重複按，已匯入的不會重複。')) return;
+  const ms=musicalsForOwned();let matched=0,fresh=0;
+  todo.forEach(([y,t,how,ph,url])=>{
+    const k=ostImportKey(t);
+    const m=k?ms.find(d=>{const a=ostImportKey(d.orig||''),b=ostImportKey(d.name||'');return (a&&(a===k||(a.length>=3&&k.includes(a))))||(b&&b===k)}):null;
+    const info=t+'（'+how+(ph?'・實體':'')+'）';
+    let o=null;
+    if(m){
+      const ss=getMusicalSeasons(m);
+      let se=ss.find(x=>seasonYear(m,x)===y)||(y?null:ss[0]);
+      if(se){
+        o=ownedList.find(x=>x.musicalId===m.id&&(x.seasonId===se.id||(!x.seasonId&&ss[0]===se)));
+        if(!o){o=normOwned({id:uid(),addedAt:Date.now(),musicalId:m.id,seasonId:se.id,year:seasonYear(m,se),title:m.name,orig:m.orig||'',note:''});ownedList.push(o)}
+        matched++;
+      }
+    }
+    if(!o){
+      o=normOwned({id:uid(),addedAt:Date.now(),musicalId:null,seasonId:null,year:y,title:t,orig:'',note:''});
+      ownedList.push(o);fresh++;
+      o.note=how+(ph?'・實體':'');
+    }else{
+      o.note=(o.note?o.note+'\n':'')+info;
+    }
+    o.ost='have';o.hidden=false;
+    if(url&&/drive\.google/.test(url)&&!o.ostUrl) o.ostUrl=url;
+    else if(url&&!o.ostUrl) o.ostUrl=url;
+    o.src=y+'|'+t;
+  });
+  save();renderCollection();
+  alert('完成：對應到卡片 '+matched+' 筆，新增未建卡片 '+fresh+' 筆');
 }
 
 // ===== 一鍵複製「SHENNONG LAB｜觀劇紀錄」貼文格式（原始心得文，不經過 AI） =====
