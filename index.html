@@ -5210,7 +5210,7 @@ function ownedRows(){
   const rows=[],used=new Set();
   musicalsForOwned().forEach(m=>{
     getMusicalSeasons(m).forEach((se,i)=>{
-      const o=ownedList.find(x=>x.musicalId===m.id&&(x.seasonId===se.id||(!x.seasonId&&i===0&&!used.has(x.id))));
+      const o=ownedList.find(x=>x.musicalId===m.id&&(x.seasonId===se.id||(!x.seasonId&&!x.extra&&i===0&&!used.has(x.id))));
       if(o) used.add(o.id);
       if(!isKoreanMusical(m)&&!o) return;   // 非韓文的音樂劇不自動列出
       rows.push({m,se,o,mid:m.id,sid:se.id,title:m.name,orig:m.orig||'',year:seasonYear(m,se),seasonName:se.name||''});
@@ -5313,7 +5313,7 @@ function ownedCycleKey(key,field){
     const si=seasons.findIndex(x=>x.id===sid);
     const se=seasons[si];
     // 同一季已經有紀錄就沿用，不重複建立
-    o=ownedList.find(x=>x.musicalId===mid&&(x.seasonId===sid||(!x.seasonId&&si===0)));
+    o=ownedList.find(x=>x.musicalId===mid&&(x.seasonId===sid||(!x.seasonId&&!x.extra&&si===0)));
   }
   if(!o){
     const [mid,sid]=String(key).split('|');
@@ -5334,7 +5334,7 @@ function collEnsure(mid,sid,oid){
   if(!o&&mid){
     const m0=db.find(d=>d.id===mid);if(!m0) return null;
     const ss=getMusicalSeasons(m0),si=ss.findIndex(x=>x.id===sid);
-    o=ownedList.find(x=>x.musicalId===mid&&(x.seasonId===sid||(!x.seasonId&&si===0)));
+    o=ownedList.find(x=>x.musicalId===mid&&(x.seasonId===sid||(!x.seasonId&&!x.extra&&si===0)));
     if(!o){
       o=normOwned({id:uid(),addedAt:Date.now(),musicalId:mid,seasonId:sid||null,year:seasonYear(m0,ss[si]),title:m0.name,orig:m0.orig||'',note:''});
       ownedList.push(o);
@@ -5365,7 +5365,7 @@ function collNote(mid,sid,oid){
     const m0=db.find(d=>d.id===mid);
     const ss=m0?getMusicalSeasons(m0):[];
     const si=ss.findIndex(x=>x.id===sid);
-    o=ownedList.find(x=>x.musicalId===mid&&(x.seasonId===sid||(!x.seasonId&&si===0)));
+    o=ownedList.find(x=>x.musicalId===mid&&(x.seasonId===sid||(!x.seasonId&&!x.extra&&si===0)));
   }
   if(!o){
     const m=db.find(d=>d.id===mid);if(!m) return;
@@ -5452,11 +5452,11 @@ function ownedRowHtml(d){
   if(isReadOnly) return '';
   const seasons=getMusicalSeasons(d);
   const lines=seasons.map((se,i)=>{
-    const o=ownedList.find(x=>x.musicalId===d.id&&(x.seasonId===se.id||(!x.seasonId&&i===0)));
+    const o=ownedList.find(x=>x.musicalId===d.id&&(x.seasonId===se.id||(!x.seasonId&&!x.extra&&i===0)));
     const row={o,mid:d.id,sid:se.id};
     const y=seasonYear(d,se);
     return `<div style="display:flex;gap:8px;align-items:center"><span style="font-size:12.5px;color:#666;min-width:72px">${y?esc(y)+' 年':esc(se.name||'')}${seasons.length>1&&y&&se.name?` <span style="color:#aaa;font-size:11px">${esc(se.name)}</span>`:''}</span><span style="font-size:11.5px;color:#999">OST</span>${ownCell(row,'ost')}<span style="font-size:11.5px;color:#999">DVD</span>${ownCell(row,'dvd')}<button class="icon-btn" onclick="collLink('${d.id}','${se.id}','${o?o.id:''}')" title="OST／DVD 連結" style="padding:5px 6px"><i class="ti ti-link"></i></button></div>`;
-  }).join('');
+  }).join('')+ownedList.filter(x=>x.musicalId===d.id&&x.extra&&!x.hidden).map(o=>`<div style="display:flex;gap:8px;align-items:center"><span style="font-size:12.5px;color:#666;min-width:72px">${o.year?esc(o.year)+' 年':'其他'}</span><span style="font-size:11.5px;color:#999">OST</span>${ownCell({o,mid:d.id,sid:''},'ost')}<span style="font-size:11.5px;color:#999">DVD</span>${ownCell({o,mid:d.id,sid:''},'dvd')}<button class="icon-btn" onclick="collLink('${d.id}','','${o.id}')" title="OST／DVD 連結" style="padding:5px 6px"><i class="ti ti-link"></i></button></div>`).join('');
   return `<div id="owned-row" style="margin:-.2rem 0 1rem;padding:.6rem .8rem;background:#F8F8FC;border-radius:12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;color:#999;font-weight:700">OST／DVD 收藏</span><a href="javascript:void(0)" onclick="closeModal('detail-modal');openCollection()" style="font-size:12px;color:#3C3489;text-decoration:none">看完整清單 ›</a></div>${lines}</div>`;
 }
 
@@ -5464,25 +5464,74 @@ function ownedRowHtml(d){
 // ===== 一次性匯入：Google 表格整理的 OST 清單 =====
 const OST_IMPORT_ROWS=[["2017","스모크","再觀",0,""],["2018","스모크 OST","再觀",0,""],["2020","시데레우스 실황OST","販賣",0,""],["2020","전설의 리틀 농구단 스튜디오 OST","販賣",0,""],["2021","문스토리 스튜디오 OST","販賣",0,""],["2021","이토록 보통의 미니 OST","贈送",0,""],["2021","이토록 보통의 스튜디오 OST","販賣",0,""],["2022","난쟁이들 실황 미니 OST","贈送",0,""],["2022","미아 파밀리아 실황 OST","再觀",0,""],["2022","미오 프라텔로 실황 OST","再觀",0,""],["2022","브론테 미니 실황 OST","再觀",0,""],["2022","비더슈탄트 실황 OST","再觀",0,""],["2022","사의찬미 10주년 실황 OST","再觀",1,""],["2022","여신님이 보고 계셔 실황 OST","再觀",0,""],["2022","웨스턴 스토리 실황 OST","再觀",0,""],["2022","은하철도의 밤 스튜디오 OST","販賣",0,""],["2023","라흐헤스트 스튜디오 OST","販賣",0,""],["2023","문스토리 실황 OST","再觀",0,""],["2023","비더슈탄트 실황 미니 OST","再觀",0,""],["2023","사칠 OST","再觀",0,""],["2023","타오르는 어둠 속에서 실황 OST","再觀",1,""],["2023","후크 실황 OST","販賣",0,""],["","은하철도의 밤 실황 미니 OST","再觀",0,""],["2024","드라이플라워 미니실황 OST","再觀",0,""],["2024","시데레우스 OST","販賣",1,""],["2024","웨스턴 스토리 실황 OST","再觀",0,""],["2024","유진과유진 실황 OST","販賣",0,""],["2024","홍련 실황 OST","販賣",0,""],["","미아파밀리아 OST","再觀",1,""],["","종의기원 실황 OST","再觀",0,""],["2025","관부연락선 OST","再觀",1,""],["2025","그레이하우스 실황 OST","再觀",1,""],["2025","긴긴밤 실황 OST","再觀",0,""],["2025","니진스키 실황 OST","再觀",0,""],["2025","데카브리 OST","再觀",1,""],["2025","등등곡 OST","再觀",1,""],["2025","라파치니의 정원 실황 OST","再觀",0,""],["2025","라흐헤스트 OST","再觀",0,""],["2025","랭보 실황 OST","再觀",1,""],["2025","마하고니 실황 OST","再觀",0,""],["2025","모리스 실황 OST","再觀",0,""],["2025","무명, 준희 실황 OST","再觀",0,""],["2025","민들레피리 실황 OST","再觀",0,""],["2025","붉은정원 OST","再觀",0,""],["2025","쉐도우 스튜디오 OST","販賣",1,""],["2025","스트라빈스키 멜로디","贈送",0,""],["2025","스트라빈스키 스튜디오 OST","販賣",0,""],["2025","스트라빈스키 실황 OST","再觀",0,""],["2025","아몬드 미니 실황 OST","再觀",0,""],["2025","연극 미러 웨딩앨범북 보이스","再觀",0,""],["2025","올랜도 in 버지니아 실황 OST","再觀",0,""],["2025","와일드그레이 OST","再觀",0,""],["2025","윌리엄과 윌리엄의 윌리엄들 미니 실황 OST","再觀",0,""],["2025","이솝이야기 실황OST","再觀",1,""],["2025","이터니티 실황 OST","販賣",0,""],["2025","조선의 복서 (SC OST)","販賣",0,""],["2025","조선의 복서 (show cript)","販賣",0,""],["2025","조선의 복서 실황OST","再觀",0,""],["2025","타조소년들 실황 OST","再觀",1,""],["2025","트레드밀 미니 실황 OST","贈送",1,""],["2025","트레이스유 실황 OST","再觀",0,""],["","로빈 실황 OST","再觀",1,""],["","매드해터 _ 미친 모자장수 이야기 실황 OST","再觀",0,""],["","보더라인 미니 OST","再觀",0,""],["","엘리펀트 송 OST","再觀",1,""],["","은하철도의 밤 미니 실황 OST","再觀",1,""],["","타오르는 어둠속에서 실황 OST","再觀",1,""],["","팬레터 10주년 연주집","再觀",1,""],["","프라테르니테 실황 OST","再觀",1,""],["2026","A여고 사서의 영광과 비극 실황 OST","再觀",0,""],["2026","곤투모로우 실황 미니 OST","贈送",0,""],["2026","더 라스트맨 실황 OST (찬존자)","再觀",1,""],["","더 라스트맨 실황 OST (온존자)","再觀",0,""],["","더 라스트맨 실황 OST (후존자)","再觀",0,""],["2026","더 테일 에이프릴 풀스 실황 OST","再觀",0,""],["2026","더 펜 실황 OST","再觀",0,""],["2026","디아길레프 미니 실황 OST","再觀",1,""],["2026","라져 실황 OST","再觀",1,""],["2026","브라더스 까라마조프 실황 OST","再觀",0,""],["2026","블랙메리포핀스 실황 OST","再觀",0,""],["2026","비스티 실황 OST","再觀",0,""],["2026","사의찬미 1차팀 실황 OST","再觀",0,""],["2026","소년의 초상 실황 OST","再觀",1,""],["2026","스트라빈스키 실황 OST","再觀",1,""],["2026","어둑시니 실황 OST","再觀",0,""],["2026","인화 미니 실황 OST","再觀",0,""],["2026","제임스 바이런 딘 미니 실황 OST","再觀",0,""],["2026","팬레터 앵콜 연주집","再觀",1,""],["2026","펑크 미니 실황 OST","再觀",0,""],["2026","홍련 미니 실황 OST","再觀",1,""],["","어쩌면 해피엔딩 10주년 기념 OST","販賣",1,""],["2026","瘋帽","再觀",0,"https://drive.google.com/drive/folders/1L4ytWuIuEl6ig4KTccg-coC191hT7OSE?usp=drive_link"],["","薛西佛斯","再觀",0,"https://drive.google.com/drive/folders/1B7YSYKae0ZwIGBVlMR4BSsWRZtjx2CaV?usp=drive_link"]];   // [年度, 品項名稱, 方式, 實體(1/0), 連結]
 function ostImportKey(t){return String(t).toLowerCase().replace(/\(.*?\)/g,'').replace(/(스튜디오|실황|미니|연주집|멜로디|ost|\d+주년|\d+차팀|앵콜|기념|\s|[_,.\-]|in)/gi,'')}
-// 把「未建卡片」且來自表格的列，同一部劇（同年度）合併成一列：標題只留劇名，各品項寫在備註
+// 表格匯入：品項要連到「音樂劇／話劇的大卡片」（不管是哪一季）；對不上卡片的才是「未建卡片」列
+function ostKey(t){return String(t).toLowerCase().replace(/\(.*?\)/g,'').replace(/(스튜디오|실황|미니|연주집|멜로디|ost|\d+주년|\d+차팀|앵콜|기념)/gi,'').replace(/[^가-힣一-鿿a-z0-9]/g,'')}
 function ostBaseTitle(t){
   const r=String(t).replace(/\(.*?\)/g,'').replace(/\s*(스튜디오|실황|미니|연주집|멜로디|앵콜|\d+주년\s*기념|\d+주년|\d+차팀|OST)/gi,'').replace(/\s*_\s*/g,' ').replace(/\s+/g,' ').trim();
   return r||t;
 }
+function ostFindCard(title){
+  const k=ostKey(title);if(k.length<2) return null;
+  let best=null,bl=0;
+  db.filter(d=>d.category==='musical').forEach(d=>{
+    [d.orig,d.name].forEach(n=>{
+      const a=ostKey(n||'');if(a.length<2) return;
+      if((a===k||k.includes(a)||(a.length>=4&&a.includes(k)))&&a.length>bl){best=d;bl=a.length}
+    });
+  });
+  return best;
+}
+function ostItemsText(items){return items.map(([t,h])=>t+(h?'（'+h+'）':'')).join('\n')}
+// 找（或建立）這部劇在這個年度的收藏列：有這個年度的季度就用那一季；沒有就掛在大卡片底下的「額外年度」列
+function ostTargetFor(m,y){
+  const ss=getMusicalSeasons(m);
+  const se=y?ss.find(x=>seasonYear(m,x)===y):ss.length===1?ss[0]:null;
+  let o=null;
+  if(se){
+    o=ownedList.find(x=>x.musicalId===m.id&&!x.extra&&(x.seasonId===se.id||(!x.seasonId&&ss[0]===se)));
+    if(!o){o=normOwned({id:uid(),addedAt:Date.now(),musicalId:m.id,seasonId:se.id,year:seasonYear(m,se),title:m.name,orig:m.orig||'',note:''});ownedList.push(o)}
+  }else{
+    o=ownedList.find(x=>x.musicalId===m.id&&x.extra&&(x.year||'')===(y||''));
+    if(!o){o=normOwned({id:uid(),addedAt:Date.now(),musicalId:m.id,seasonId:'',extra:true,year:y||'',title:m.name,orig:m.orig||'',note:''});ownedList.push(o)}
+  }
+  return o;
+}
+function ostMergeInto(head,o){
+  head.items=(head.items||[]).concat(o.items||[]);
+  head.srcs=(head.srcs||[]).concat(o.srcs||(o.src?[o.src]:[]));
+  if(!head.ostUrl&&o.ostUrl) head.ostUrl=o.ostUrl;
+  if(!head.dvdUrl&&o.dvdUrl) head.dvdUrl=o.dvdUrl;
+  head.ost='have';head.hidden=false;
+}
+function ostRefreshNote(o){
+  const own=(o.note||'').split('\n').filter(l=>l&&!(o.items||[]).some(it=>l.startsWith(it[0])));
+  o.note=own.concat((o.items||[]).length?[ostItemsText(o.items)]:[]).join('\n');
+}
+// 整理已匯入的列：1) 對得上大卡片的改連到卡片  2) 其餘同一部劇（同年度）合併成一列
 function regroupOst(){
-  const free=ownedList.filter(o=>!o.musicalId&&o.src&&!o.hidden);
-  free.forEach(o=>{ if(!o.items){const t=o.src.slice(o.src.indexOf('|')+1);o.items=[[t,o.note||'']]} });
+  let merged=0;
+  ownedList.filter(o=>!o.musicalId&&o.src&&!o.hidden).forEach(o=>{
+    if(!o.items){const t=o.src.slice(o.src.indexOf('|')+1);o.items=[[t,o.note||'']]}
+    if(!o.srcs) o.srcs=[o.src];
+  });
+  // 1) 連到卡片
+  ownedList.filter(o=>!o.musicalId&&o.src&&!o.hidden).forEach(o=>{
+    const m=ostFindCard(o.items[0][0]);if(!m) return;
+    const head=ostTargetFor(m,o.year||'');
+    ostMergeInto(head,o);
+    ostRefreshNote(head);
+    ownedList=ownedList.filter(x=>x!==o);merged++;
+  });
+  // 2) 沒有卡片的：同一部劇合併
   const groups=new Map();
-  free.forEach(o=>{
-    const k=ostImportKey(o.items[0][0]);
+  ownedList.filter(o=>!o.musicalId&&o.src&&!o.hidden).forEach(o=>{
+    const k=ostKey(o.items[0][0]);
     if(!groups.has(k)) groups.set(k,[]);
     groups.get(k).push(o);
   });
-  let merged=0;
   groups.forEach(list=>{
-    // 同年度合併；沒有年度的併到同劇最新的年度，若全都沒有年度就自成一列
-    const byYear=new Map();
     const years=[...new Set(list.map(o=>o.year).filter(Boolean))].sort();
+    const byYear=new Map();
     list.forEach(o=>{
       const y=o.year||years[years.length-1]||'';
       if(!byYear.has(y)) byYear.set(y,[]);
@@ -5490,17 +5539,9 @@ function regroupOst(){
     });
     byYear.forEach((arr,y)=>{
       const head=arr[0];
-      arr.slice(1).forEach(o=>{
-        head.items=head.items.concat(o.items);
-        head.srcs=(head.srcs||[head.src]).concat(o.srcs||[o.src]);
-        if(!head.ostUrl&&o.ostUrl) head.ostUrl=o.ostUrl;
-        if(!head.dvdUrl&&o.dvdUrl) head.dvdUrl=o.dvdUrl;
-        ownedList=ownedList.filter(x=>x!==o);merged++;
-      });
-      head.srcs=head.srcs||[head.src];
-      head.year=y;
-      head.title=ostBaseTitle(head.items[0][0]);
-      head.note=head.items.map(([t,h])=>t+(h?'（'+h+'）':'')).join('\n');
+      arr.slice(1).forEach(o=>{ostMergeInto(head,o);ownedList=ownedList.filter(x=>x!==o);merged++});
+      head.year=y;head.title=ostBaseTitle(head.items[0][0]);
+      head.note=ostItemsText(head.items);
     });
   });
   return merged;
@@ -5509,38 +5550,15 @@ function importOstSheet(){
   if(isReadOnly) return;
   const ex=new Set();ownedList.forEach(o=>{if(o.src) ex.add(o.src);(o.srcs||[]).forEach(x=>ex.add(x))});
   const todo=OST_IMPORT_ROWS.filter(r=>!ex.has(r[0]+'|'+r[1]));
-  if(!todo.length){const n=regroupOst();save();renderCollection();alert(n?'已把同一部劇的 OST 合併成一列（合併了 '+n+' 筆）':'表格資料已經匯入過了，也沒有需要合併的');return}
-  if(!confirm('要把表格的 '+todo.length+' 筆 OST 整理進清單嗎？\n名稱對得上卡片的會歸到那張卡片的該年度，其餘新增成「未建卡片」的列。可以重複按，已匯入的不會重複。')) return;
-  const ms=musicalsForOwned();let matched=0,fresh=0;
+  if(todo.length&&!confirm('要把表格的 '+todo.length+' 筆 OST 整理進清單嗎？\n名稱對得上音樂劇／話劇大卡片的，會歸到那張卡片（沒有該年度的季度也會掛在卡片下）；其餘新增成「未建卡片」的列，同一部劇會合併成一列。可以重複按，已匯入的不會重複。')) return;
   todo.forEach(([y,t,how,ph,url])=>{
-    const k=ostImportKey(t);
-    const m=k?ms.find(d=>{const a=ostImportKey(d.orig||''),b=ostImportKey(d.name||'');return (a&&(a===k||(a.length>=3&&k.includes(a))))||(b&&b===k)}):null;
-    const info=t+'（'+how+(ph?'・實體':'')+'）';
-    let o=null;
-    if(m){
-      const ss=getMusicalSeasons(m);
-      let se=ss.find(x=>seasonYear(m,x)===y)||(y?null:ss[0]);
-      if(se){
-        o=ownedList.find(x=>x.musicalId===m.id&&(x.seasonId===se.id||(!x.seasonId&&ss[0]===se)));
-        if(!o){o=normOwned({id:uid(),addedAt:Date.now(),musicalId:m.id,seasonId:se.id,year:seasonYear(m,se),title:m.name,orig:m.orig||'',note:''});ownedList.push(o)}
-        matched++;
-      }
-    }
-    if(!o){
-      o=normOwned({id:uid(),addedAt:Date.now(),musicalId:null,seasonId:null,year:y,title:t,orig:'',note:''});
-      ownedList.push(o);fresh++;
-      o.note=how+(ph?'・實體':'');o.items=[[t,how+(ph?'・實體':'')]];
-    }else{
-      o.note=(o.note?o.note+'\n':'')+info;
-    }
-    o.ost='have';o.hidden=false;
-    if(url&&/drive\.google/.test(url)&&!o.ostUrl) o.ostUrl=url;
-    else if(url&&!o.ostUrl) o.ostUrl=url;
-    o.src=y+'|'+t;
+    const h=how+(ph?'・實體':'');
+    ownedList.push(normOwned({id:uid(),addedAt:Date.now(),musicalId:null,seasonId:null,year:y,title:t,orig:'',note:h,items:[[t,h]],src:y+'|'+t,srcs:[y+'|'+t],ost:'have',ostUrl:url||''}));
   });
-  regroupOst();
+  const n=regroupOst();
   save();renderCollection();
-  alert('完成：對應到卡片 '+matched+' 筆，新增未建卡片 '+fresh+' 筆（同一部劇已合併成一列）');
+  const linked=ownedList.filter(o=>o.musicalId&&o.srcs&&o.srcs.length).length,free=ownedList.filter(o=>!o.musicalId&&o.src).length;
+  alert('完成：'+(todo.length?'新匯入 '+todo.length+' 筆；':'')+'已連到卡片的 '+linked+' 列，沒有卡片的 '+free+' 列'+(n?'（合併／連結了 '+n+' 筆）':''));
 }
 
 // ===== 一鍵複製「SHENNONG LAB｜觀劇紀錄」貼文格式（原始心得文，不經過 AI） =====
