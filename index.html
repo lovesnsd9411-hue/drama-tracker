@@ -5206,6 +5206,16 @@ function seasonYear(m,se){
   const all=(m.viewing_history||[]).map(h=>h.date).filter(Boolean).sort();
   return all[0]?all[0].slice(0,4):'';
 }
+// 顯示用的年度：演出期間跨年就寫成「2025-26」，沒跨年就是單一年度
+function seasonYearLabel(m,se){
+  const y=seasonYear(m,se);
+  const r=se?parsePeriodRange(se.period):null;
+  if(y&&r&&r.end&&!isNaN(r.end.getTime())){
+    const e=r.end.getFullYear();
+    if(e>+y&&e-+y<=3) return y+'-'+String(e).slice(2);
+  }
+  return y;
+}
 function ownedRows(){
   const rows=[],used=new Set();
   musicalsForOwned().forEach(m=>{
@@ -5213,7 +5223,7 @@ function ownedRows(){
       const o=ownedList.find(x=>x.musicalId===m.id&&(x.seasonId===se.id||(!x.seasonId&&!x.extra&&i===0&&!used.has(x.id))));
       if(o) used.add(o.id);
       if(!isKoreanMusical(m)&&!o) return;   // 非韓文的音樂劇不自動列出
-      rows.push({m,se,o,mid:m.id,sid:se.id,title:m.name,orig:m.orig||'',year:seasonYear(m,se),seasonName:se.name||''});
+      rows.push({m,se,o,mid:m.id,sid:se.id,title:m.name,orig:m.orig||'',year:seasonYearLabel(m,se),seasonName:se.name||''});
     });
   });
   ownedList.forEach(o=>{
@@ -5280,7 +5290,7 @@ function renderCollection(){
       ${ownCell(r,'ost')}${ownCell(r,'dvd')}
       <div style="display:flex;gap:0;min-width:112px;justify-content:flex-end">
         ${isReadOnly?'':`<button class="icon-btn" onclick="collLink('${r.mid||''}','${r.sid||''}','${o?o.id:''}')" title="OST／DVD 連結" style="padding:5px 6px${o&&(o.ostUrl||o.dvdUrl)?';color:#3C3489':''}"><i class="ti ti-link"></i></button><button class="icon-btn" onclick="collNote('${r.mid||''}','${r.sid||''}','${o?o.id:''}')" title="備註" style="padding:5px 6px"><i class="ti ti-note"></i></button>`}
-        ${isReadOnly?'':`${free&&o?`<button class="icon-btn" onclick="collEdit('${o.id}')" title="編輯" style="padding:5px 6px"><i class="ti ti-edit"></i></button>`:''}${o&&o.hidden?`<button class="icon-btn" onclick="collRestore('${o.id}')" title="還原這一列" style="padding:5px 6px;color:#0F6E56"><i class="ti ti-arrow-back-up"></i></button>`:`<button class="icon-btn" onclick="collDeleteRow('${r.mid||''}','${r.sid||''}','${o?o.id:''}')" title="刪除這一列" style="padding:5px 6px;color:#B91C1C"><i class="ti ti-trash"></i></button>`}`}
+        ${isReadOnly?'':`${(free||(o&&o.extra))&&o?`<button class="icon-btn" onclick="collEdit('${o.id}')" title="編輯" style="padding:5px 6px"><i class="ti ti-edit"></i></button>`:''}${o&&o.hidden?`<button class="icon-btn" onclick="collRestore('${o.id}')" title="還原這一列" style="padding:5px 6px;color:#0F6E56"><i class="ti ti-arrow-back-up"></i></button>`:`<button class="icon-btn" onclick="collDeleteRow('${r.mid||''}','${r.sid||''}','${o?o.id:''}')" title="刪除這一列" style="padding:5px 6px;color:#B91C1C"><i class="ti ti-trash"></i></button>`}`}
       </div>
     </div>`;
   }).join('');
@@ -5410,7 +5420,7 @@ function collFormHtml(){
     <div class="field" style="margin-bottom:.6rem"><label>劇名</label><input type="text" id="coll-title" value="${esc(o?o.title:'')}" autocomplete="off"></div>
     <div style="display:flex;gap:8px;margin-bottom:.6rem">
       <div class="field" style="flex:2;margin:0"><label>韓文原名（可留空）</label><input type="text" id="coll-orig" value="${esc(o?o.orig||'':'')}" autocomplete="off"></div>
-      <div class="field" style="flex:1;margin:0"><label>年度</label><input type="text" id="coll-year" value="${esc(o?o.year||'':'')}" placeholder="2025" maxlength="4" inputmode="numeric" autocomplete="off"></div>
+      <div class="field" style="flex:1;margin:0"><label>年度（可寫跨年，如 2025-26）</label><input type="text" id="coll-year" value="${esc(o?o.year||'':'')}" placeholder="2025 或 2025-26" maxlength="9" autocomplete="off"></div>
     </div>
     <div style="display:flex;gap:16px;align-items:center;margin-bottom:.6rem;font-size:14px">OST ${sel('coll-ost',o?o.ost:'have')} DVD ${sel('coll-dvd',o?dvdVal(o):'none')}</div>
     <div style="display:flex;gap:8px;margin-bottom:.6rem">
@@ -5434,7 +5444,7 @@ function collSave(){
   const data={title,orig:fieldVal('coll-orig').trim(),year:fieldVal('coll-year').trim(),ost:fieldVal('coll-ost'),dvd:fieldVal('coll-dvd'),ostUrl:safeUrl(fieldVal('coll-osturl')),dvdUrl:safeUrl(fieldVal('coll-dvdurl')),note:fieldVal('coll-note').trim(),musicalId:null,seasonId:null};
   if(collEditId){
     const i=ownedList.findIndex(x=>x.id===collEditId);
-    if(i>-1) ownedList[i]={...ownedList[i],...data};
+    if(i>-1){const old=ownedList[i];ownedList[i]={...old,...data,musicalId:old.musicalId,seasonId:old.seasonId,title:old.musicalId?old.title:data.title}}
   }else{
     ownedList.push(normOwned({id:uid(),addedAt:Date.now(),...data}));
   }
@@ -5479,7 +5489,7 @@ function ownedRowHtml(d){
   const lines=seasons.map((se,i)=>{
     const o=ownedList.find(x=>x.musicalId===d.id&&(x.seasonId===se.id||(!x.seasonId&&!x.extra&&i===0)));
     const row={o,mid:d.id,sid:se.id};
-    const y=seasonYear(d,se);
+    const y=seasonYearLabel(d,se);
     return `<div style="display:flex;gap:8px;align-items:center"><span style="font-size:12.5px;color:#666;min-width:72px">${y?esc(y)+' 年':esc(se.name||'')}${seasons.length>1&&y&&se.name?` <span style="color:#aaa;font-size:11px">${esc(se.name)}</span>`:''}</span><span style="font-size:11.5px;color:#999">OST</span>${ownCell(row,'ost')}<span style="font-size:11.5px;color:#999">DVD</span>${ownCell(row,'dvd')}<button class="icon-btn" onclick="collLink('${d.id}','${se.id}','${o?o.id:''}')" title="OST／DVD 連結" style="padding:5px 6px"><i class="ti ti-link"></i></button></div>`;
   }).join('')+ownedList.filter(x=>x.musicalId===d.id&&x.extra&&!x.hidden).map(o=>`<div style="display:flex;gap:8px;align-items:center"><span style="font-size:12.5px;color:#666;min-width:72px">${o.year?esc(o.year)+' 年':'其他'}</span><span style="font-size:11.5px;color:#999">OST</span>${ownCell({o,mid:d.id,sid:''},'ost')}<span style="font-size:11.5px;color:#999">DVD</span>${ownCell({o,mid:d.id,sid:''},'dvd')}<button class="icon-btn" onclick="collLink('${d.id}','','${o.id}')" title="OST／DVD 連結" style="padding:5px 6px"><i class="ti ti-link"></i></button></div>`).join('');
   return `<div id="owned-row" style="margin:-.2rem 0 1rem;padding:.6rem .8rem;background:#F8F8FC;border-radius:12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;color:#999;font-weight:700">OST／DVD 收藏</span><a href="javascript:void(0)" onclick="closeModal('detail-modal');openCollection()" style="font-size:12px;color:#3C3489;text-decoration:none">看完整清單 ›</a></div>${lines}</div>`;
