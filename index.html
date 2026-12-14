@@ -5167,8 +5167,8 @@ function exportNowFromReminder(){exportData()}
 //   · 有音樂劇卡片的：每個「季度」自動是一列（年度取自演出期間），不用手動新增，點格子就會記下來
 //   · 沒看過但有買的（沒有卡片）：用「新增」自己加一列，只存在這份清單，不會建卡片
 let collFilter='all',collQuery='',collEditId=null,collFormOpen=false;
-const OWN_LABEL={have:'有',none:'無','':'—'};
-const OWN_STYLE={have:'background:#DCFCE7;color:#166534;border-color:#86EFAC',none:'background:#F3F4F6;color:#6B7280;border-color:#D1D5DB',' ':''};
+const OWN_LABEL={have:'有',pending:'未',none:'無','':'—'};   // 未＝確定有、但還沒領到
+const OWN_STYLE={have:'background:#DCFCE7;color:#166534;border-color:#86EFAC',none:'background:#F3F4F6;color:#6B7280;border-color:#D1D5DB',pending:'background:#FEF3C7;color:#92400E;border-color:#FCD34D',' ':''};
 // 只自動列「韓文」音樂劇：原文名稱（或劇名）含韓文字，或國家欄位寫韓國。其他語言的不列，
 // 除非你已經替它記過 OST／DVD（那一列會保留）。
 const HANGUL_RE=/[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]/;
@@ -5189,7 +5189,7 @@ function normOwned(o){
 }
 // DVD 預設是「無」：沒填就當作無；要標「有」才會變。OST 仍是 未填→有→無
 function dvdVal(o){return (o&&o.dvd)||'none'}
-function ownedIsEmpty(o){return !o.hidden&&!o.ost&&dvdVal(o)!=='have'&&!(o.note||'').trim()&&!o.ostUrl&&!o.dvdUrl}
+function ownedIsEmpty(o){return !o.hidden&&!o.ost&&dvdVal(o)==='none'&&!(o.note||'').trim()&&!o.ostUrl&&!o.dvdUrl}
 function safeUrl(u){
   u=(u||'').trim();if(!u) return '';
   if(!/^[a-z][a-z0-9+.-]*:/i.test(u)) u='https://'+u;
@@ -5236,7 +5236,7 @@ function openCollection(){
 }
 function ownChip(row,field){
   const v=field==='dvd'?dvdVal(row.o):((row.o&&row.o[field])||'');
-  const st=v==='have'?OWN_STYLE.have:v==='none'?OWN_STYLE.none:'';
+  const st=OWN_STYLE[v]||'';
   const key=row.o?`'${row.o.id}'`:`'${row.mid}|${row.sid}'`;
   return `<button type="button" ${isReadOnly?'disabled':''} onclick="ownedCycleKey(${key},'${field}')" title="點一下切換" style="min-width:44px;padding:6px 0;border-radius:10px;border:1.5px ${v?'solid':'dashed'} #D5D5E0;${st};font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;background-color:${v?'':'#fff'};${v?'':'color:#bbb'}">${OWN_LABEL[v]}</button>`;
 }
@@ -5251,10 +5251,11 @@ function renderCollection(){
   const vis=visibleOwnedRows();
   let rows=vis.rows;
   const all=rows;
-  const cnt={ost:rows.filter(r=>r.o&&r.o.ost==='have').length,dvd:rows.filter(r=>r.o&&r.o.dvd==='have').length,blank:rows.filter(r=>!r.o||(!r.o.ost&&dvdVal(r.o)!=='have')).length};
+  const cnt={ost:rows.filter(r=>r.o&&r.o.ost==='have').length,dvd:rows.filter(r=>r.o&&r.o.dvd==='have').length,blank:rows.filter(r=>!r.o||(!r.o.ost&&dvdVal(r.o)!=='have'&&dvdVal(r.o)!=='pending')).length,pend:rows.filter(r=>r.o&&(r.o.ost==='pending'||r.o.dvd==='pending')).length};
   if(collFilter==='ost') rows=rows.filter(r=>r.o&&r.o.ost==='have');
   else if(collFilter==='dvd') rows=rows.filter(r=>r.o&&r.o.dvd==='have');
-  else if(collFilter==='blank') rows=rows.filter(r=>!r.o||(!r.o.ost&&dvdVal(r.o)!=='have'));
+  else if(collFilter==='blank') rows=rows.filter(r=>!r.o||(!r.o.ost&&dvdVal(r.o)!=='have'&&dvdVal(r.o)!=='pending'));
+  else if(collFilter==='pend') rows=rows.filter(r=>r.o&&(r.o.ost==='pending'||r.o.dvd==='pending'));
   if(q) rows=rows.filter(r=>(r.title+' '+r.orig+' '+r.year+' '+(r.o&&r.o.note||'')).toLowerCase().includes(q));
   // 依年度排序（新→舊，沒有年度的放最後），同年度再依劇名
   rows.sort((a,b)=>{
@@ -5284,8 +5285,8 @@ function renderCollection(){
     </div>`;
   }).join('');
   body.innerHTML=`
-    <p style="font-size:12.5px;color:#888;line-height:1.6;margin:0 0 .7rem">你已有的音樂劇會依年度（新→舊）自動列在這裡。點 OST／DVD 的格子可以切換（DVD 預設是<b>無</b>）。點 🔗 可以貼 OST／DVD 的連結，之後直接點「連結 ↗」就會跳過去。沒看過但有買的，用「新增」加一列（不會建卡片）。</p>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部 '+all.length)}${chip('ost','有 OST '+cnt.ost)}${chip('dvd','有 DVD '+cnt.dvd)}${chip('blank','未填 '+cnt.blank)}</div>
+    <p style="font-size:12.5px;color:#888;line-height:1.6;margin:0 0 .7rem">你已有的音樂劇會依年度（新→舊）自動列在這裡。點 OST／DVD 的格子可以切換（DVD 預設是<b>無</b>）：有 → <b>未</b>（確定有、還沒領到）→ 無。點 🔗 可以貼 OST／DVD 的連結，之後直接點「連結 ↗」就會跳過去。沒看過但有買的，用「新增」加一列（不會建卡片）。</p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部 '+all.length)}${chip('ost','有 OST '+cnt.ost)}${chip('dvd','有 DVD '+cnt.dvd)}${chip('pend','未領到 '+cnt.pend)}${chip('blank','未填 '+cnt.blank)}</div>
     <div style="display:flex;gap:8px;margin-bottom:.6rem">
       <input type="text" placeholder="搜尋劇名、年度、備註…" value="${esc(collQuery)}" oninput="collSetQuery(this.value)" autocomplete="off" style="flex:1;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px">
       ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增</button>`}${isReadOnly?'':`<button class="icon-btn" onclick="importOstSheet()" style="white-space:nowrap;font-size:12px" title="匯入 Google 表格整理的 OST">匯入表格</button>`}
@@ -5302,8 +5303,8 @@ function collSetQuery(v){
   if(inp){inp.focus();inp.setSelectionRange(v.length,v.length)}
 }
 function collOpenCard(id){closeModal('collection-modal');openDetail(id)}
-const OWN_NEXT={'':'have',have:'none',none:''};
-const DVD_NEXT={'':'have',have:'none',none:'have'};
+const OWN_NEXT={'':'have',have:'pending',pending:'none',none:''};
+const DVD_NEXT={'':'have',have:'pending',pending:'none',none:'have'};
 // key：已經存過的列用它的 id；還沒存過的卡片列用「音樂劇id|季度id」，第一次點才會真的建立紀錄
 function ownedCycleKey(key,field){
   if(isReadOnly) return;
@@ -5381,7 +5382,7 @@ function collNote(mid,sid,oid){
 }
 function collFormHtml(){
   const o=collEditId?ownedList.find(x=>x.id===collEditId):null;
-  const sel=(id,v)=>`<select id="${id}" style="padding:.5rem;border:1px solid #E0E0EE;border-radius:10px;font-size:14px"><option value="" ${!v?'selected':''}>— 未填</option><option value="have" ${v==='have'?'selected':''}>有</option><option value="none" ${v==='none'?'selected':''}>無</option></select>`;
+  const sel=(id,v)=>`<select id="${id}" style="padding:.5rem;border:1px solid #E0E0EE;border-radius:10px;font-size:14px"><option value="" ${!v?'selected':''}>— 未填</option><option value="have" ${v==='have'?'selected':''}>有</option><option value="pending" ${v==='pending'?'selected':''}>未（確定有、還沒領到）</option><option value="none" ${v==='none'?'selected':''}>無</option></select>`;
   return `<div style="background:#F8F8FC;border:1px solid #E5E5F0;border-radius:12px;padding:.8rem;margin-bottom:.8rem">
     <div style="font-size:12px;color:#888;margin-bottom:.5rem">新增一列（給「沒看過、沒有卡片」的音樂劇；有卡片的已經自動在清單裡了）</div>
     <div class="field" style="margin-bottom:.6rem"><label>劇名</label><input type="text" id="coll-title" value="${esc(o?o.title:'')}" autocomplete="off"></div>
