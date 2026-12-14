@@ -5444,7 +5444,9 @@ function collSave(){
   const data={title,orig:fieldVal('coll-orig').trim(),year:fieldVal('coll-year').trim(),ost:fieldVal('coll-ost'),dvd:fieldVal('coll-dvd'),ostUrl:safeUrl(fieldVal('coll-osturl')),dvdUrl:safeUrl(fieldVal('coll-dvdurl')),note:fieldVal('coll-note').trim(),musicalId:null,seasonId:null};
   if(collEditId){
     const i=ownedList.findIndex(x=>x.id===collEditId);
-    if(i>-1){const old=ownedList[i];ownedList[i]={...old,...data,musicalId:old.musicalId,seasonId:old.seasonId,title:old.musicalId?old.title:data.title}}
+    if(i>-1){const old=ownedList[i];ownedList[i]={...old,...data,musicalId:old.musicalId,seasonId:old.seasonId,title:old.musicalId?old.title:data.title};
+      // 你親手改過的列，之後不再被「自動整理」覆蓋（保留 srcs 只是為了不重複匯入）
+      if(old.src){ownedList[i].srcs=old.srcs||[old.src];delete ownedList[i].src;delete ownedList[i].items}}
   }else{
     ownedList.push(normOwned({id:uid(),addedAt:Date.now(),...data}));
   }
