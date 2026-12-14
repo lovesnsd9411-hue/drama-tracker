@@ -5241,7 +5241,7 @@ function visibleOwnedRows(){
 function openCollection(){
   collFilter='all';collQuery='';collEditId=null;collFormOpen=false;collShowHidden=false;
   // 已匯入的資料每次打開清單都自動重新對卡片／合併（新加的卡片也會自動歸位）
-  try{ if(!isReadOnly&&ownedList.some(o=>!o.musicalId&&o.src)&&regroupOst()>=0) save(); }catch(e){}
+  try{ if(!isReadOnly&&ownedList.some(o=>!o.musicalId&&!o.hidden)&&regroupOst()>0) save(); }catch(e){}
   renderCollection();openModal('collection-modal');
 }
 function ownChip(row,field){
@@ -5473,6 +5473,7 @@ function collSave(){
   }else{
     ownedList.push(normOwned({id:uid(),addedAt:Date.now(),...data}));
   }
+  try{regroupOst()}catch(e){}
   save();collFormOpen=false;collEditId=null;renderCollection();
 }
 function collToggleHidden(){collShowHidden=!collShowHidden;renderCollection()}
@@ -5545,7 +5546,9 @@ function ostItemsText(items){return items.map(([t,h])=>t+(h?'（'+h+'）':'')).j
 // 找（或建立）這部劇在這個年度的收藏列：有這個年度的季度就用那一季；沒有就掛在大卡片底下的「額外年度」列
 function ostTargetFor(m,y){
   const ss=getMusicalSeasons(m);
-  const se=y?ss.find(x=>seasonYear(m,x)===y):ss.length===1?ss[0]:null;
+  const y1=parseInt(y)||0;
+  const covers=x=>{const r=parsePeriodRange(x.period);if(!y1||!r||!r.start||isNaN(r.start.getTime())) return false;return y1>=r.start.getFullYear()&&y1<=r.end.getFullYear()};
+  const se=y?(ss.find(x=>seasonYear(m,x)===y||seasonYearLabel(m,x)===y)||ss.find(covers)):ss.length===1?ss[0]:null;
   let o=null;
   if(se){
     o=ownedList.find(x=>x.musicalId===m.id&&!x.extra&&(x.seasonId===se.id||(!x.seasonId&&ss[0]===se)));
@@ -5561,7 +5564,9 @@ function ostMergeInto(head,o){
   head.srcs=(head.srcs||[]).concat(o.srcs||(o.src?[o.src]:[]));
   if(!head.ostUrl&&o.ostUrl) head.ostUrl=o.ostUrl;
   if(!head.dvdUrl&&o.dvdUrl) head.dvdUrl=o.dvdUrl;
-  head.ost='have';head.hidden=false;
+  head.ost=head.ost||o.ost||'have';
+  if(o.dvd&&o.dvd!=='none'&&(!head.dvd||head.dvd==='none')) head.dvd=o.dvd;
+  head.hidden=false;
 }
 function ostRefreshNote(o){
   const own=(o.note||'').split('\n').filter(l=>l&&!(o.items||[]).some(it=>l.startsWith(it[0])));
@@ -5574,9 +5579,11 @@ function regroupOst(){
     if(!o.items){const t=o.src.slice(o.src.indexOf('|')+1);o.items=[[t,o.note||'']]}
     if(!o.srcs) o.srcs=[o.src];
   });
-  // 1) 連到卡片
-  ownedList.filter(o=>!o.musicalId&&o.src&&!o.hidden).forEach(o=>{
-    const m=ostFindCard(o.items[0][0]);if(!m) return;
+  // 1) 連到卡片（不管是匯入的還是自己新增／改過的，只要名稱對得上大卡片）
+  ownedList.filter(o=>!o.musicalId&&!o.hidden).forEach(o=>{
+    const m=ostFindCard(o.src&&o.items?o.items[0][0]:(o.orig||o.title||''))||(o.orig&&ostFindCard(o.title||''))||ostFindCard(o.title||'');if(!m) return;
+    if(!o.items) o.items=[[o.note||o.title||'','']];
+    if(!o.srcs&&o.src) o.srcs=[o.src];
     const head=ostTargetFor(m,o.year||'');
     ostMergeInto(head,o);
     ostRefreshNote(head);
