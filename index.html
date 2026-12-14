@@ -5546,9 +5546,8 @@ function ostItemsText(items){return items.map(([t,h])=>t+(h?'（'+h+'）':'')).j
 // 找（或建立）這部劇在這個年度的收藏列：有這個年度的季度就用那一季；沒有就掛在大卡片底下的「額外年度」列
 function ostTargetFor(m,y){
   const ss=getMusicalSeasons(m);
-  const y1=parseInt(y)||0;
-  const covers=x=>{const r=parsePeriodRange(x.period);if(!y1||!r||!r.start||isNaN(r.start.getTime())) return false;return y1>=r.start.getFullYear()&&y1<=r.end.getFullYear()};
-  const se=y?(ss.find(x=>seasonYear(m,x)===y||seasonYearLabel(m,x)===y)||ss.find(covers)):ss.length===1?ss[0]:null;
+  // 年度要完全相同才算同一季（2025-26 和 2026 是不同季）；對不到就另開一列掛在同一張卡片下
+  const se=y?ss.find(x=>seasonYear(m,x)===y||seasonYearLabel(m,x)===y):ss.length===1?ss[0]:null;
   let o=null;
   if(se){
     o=ownedList.find(x=>x.musicalId===m.id&&!x.extra&&(x.seasonId===se.id||(!x.seasonId&&ss[0]===se)));
