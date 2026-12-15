@@ -3007,6 +3007,11 @@ function clearSearchIfAny(){
 function closeDetailModal(){
   closeModal('detail-modal');
   clearSearchIfAny();
+  if(detailBack.length){   // 回到上一個作品頁（它原本被蓋在下面）
+    const prev=detailBack.pop();
+    if(db.some(x=>x.id===prev)){openDetail(prev,{restore:true});return}
+  }
+  curDetailId=null;
 }
 function clearPerson(){pFilter=null;render()}
 function setPerson(name,role){pFilter={name,role};closeModal('detail-modal');render()}
@@ -4302,7 +4307,6 @@ function renderMusicalTabContent(dramaId){
         <div class="dash-item"><div class="dash-num">${totalShows}</div><div class="dash-label">全季加總觀看次數</div></div>
         <div class="dash-item"><div class="dash-num">${moneyLabel(totalSpent)}</div><div class="dash-label">全季加總花費</div></div>
       </div>
-      ${settlementHtml}
       <div class="sec-title" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.4rem;margin-top:1.2rem;gap:6px;flex-wrap:wrap">
         <span>各角色觀看次數</span>
         <div style="display:flex;gap:6px">
@@ -4311,6 +4315,7 @@ function renderMusicalTabContent(dramaId){
         </div>
       </div>
       ${renderOverviewActorStats(d)}
+      ${settlementHtml}
       <button class="icon-btn" onclick="toggleFullRecordsView()" id="toggle-full-records-btn" style="margin-top:1rem;font-size:12px;width:100%;justify-content:center"><i class="ti ti-chevron-down"></i> 查看完整場次紀錄（共 ${history.length} 筆）</button>
       <div id="musical-full-records" style="display:none;margin-top:.8rem">
         <div id="musical-timeline">${renderMusicalTimeline(history,d.id,true)}</div>
@@ -5053,9 +5058,31 @@ function deleteWatchLogEntry(dramaId,entryId,ctx){
   refreshWatchLogUI(dramaId,ctx);
 }
 
-function openDetail(id){
+// ── 疊層導覽：點什麼，最上面就是什麼；點旁邊空白，回到上一層（最近一個打開的演員頁／作品頁）──
+var curDetailId=null,detailBack=[],actorBack=[];
+function stackZ(el,other,base){   // 把 el 放在 other 的上面（other 沒開就維持預設）
+  if(!el) return;
+  el.style.zIndex='';
+  if(other&&other.classList.contains('open')){const oz=parseInt(getComputedStyle(other).zIndex)||0;el.style.zIndex=String(Math.max(base,oz+1))}
+}
+function sinkZ(el,other){          // 把 el 放在 other 的下面
+  if(!el) return;
+  el.style.zIndex='';
+  if(other&&other.classList.contains('open')){const oz=parseInt(getComputedStyle(other).zIndex)||0;el.style.zIndex=String(Math.max(1,oz-1))}
+}
+function openDetail(id,opts){
   const d=db.find(x=>x.id===id);if(!d)return;
-  {const dm=document.getElementById('detail-modal');if(dm) dm.style.zIndex=detailOverActor?'1350':'';detailOverActor=false;}
+  {
+    const dm=document.getElementById('detail-modal'),cb=document.getElementById('actor-card-bg');
+    const wasOpen=dm.classList.contains('open');
+    if(opts&&opts.restore) sinkZ(dm,cb);
+    else{
+      if(wasOpen&&curDetailId&&curDetailId!==id) detailBack.push(curDetailId);   // 目前這一頁先記起來，關掉新的會回到它
+      else if(!wasOpen) detailBack=[];
+      stackZ(dm,cb,1200);
+    }
+    curDetailId=id;
+  }
   const isMusical=(d.category==='musical');
 
   if(isMusical){
@@ -7590,10 +7617,13 @@ function openActorPage(name){
 let actorCardOpenedFromWork=false;
 function openActorPageFromWork(name){
   if(!name) return;
+  const cardBg=document.getElementById('actor-card-bg'),dm=document.getElementById('detail-modal');
+  const wasOpen=cardBg&&cardBg.classList.contains('open');
+  if(wasOpen&&actorCardCurrentName&&actorCardCurrentName!==name) actorBack.push({name:actorCardCurrentName,fromWork:actorCardOpenedFromWork});   // 目前這位先記起來
+  else if(!wasOpen) actorBack=[];
   actorCardOpenedFromWork=true;
   renderActorPage(name);
-  const cardBg=document.getElementById('actor-card-bg');
-  if(cardBg){cardBg.classList.add('open');cardBg.style.zIndex=(document.getElementById('detail-modal')||{style:{}}).style.zIndex==='1350'?'1400':''}
+  if(cardBg){cardBg.classList.add('open');stackZ(cardBg,dm,1300)}
 }
 
 // 關閉懸浮卡片：如果是從作品詳細頁疊上來的，只關掉卡片本身，底下的作品詳細頁維持原樣；
@@ -7607,6 +7637,14 @@ function clearActorsSearch(){
 }
 function closeActorPage(){
   clearActorsSearch();
+  if(actorBack.length){   // 回到上一位演員（它原本被蓋在下面）
+    const prev=actorBack.pop();
+    actorCardOpenedFromWork=prev.fromWork;
+    renderActorPage(prev.name);
+    const cb=document.getElementById('actor-card-bg');
+    if(cb){cb.classList.add('open');sinkZ(cb,document.getElementById('detail-modal'))}
+    return;
+  }
   if(actorCardOpenedFromWork){
     actorCardOpenedFromWork=false;
     const cardBg=document.getElementById('actor-card-bg');
@@ -7649,11 +7687,7 @@ function renderActorWorksList(list, el, name){
 // 再開作品詳細頁，避免兩層彈窗疊在一起。音樂劇會看到多刷紀錄／卡司；
 // 電視劇會看到「集數」等資訊——都是同一個 openDetail()，只是資料不同。
 // 作品詳細頁直接疊在演員卡片上面（演員卡片留在底下不動）；點旁邊空白或按關閉，就回到這位演員自己的資料庫頁面。
-var detailOverActor=false;
-function openWorkFromActorCard(id){
-  detailOverActor=true;
-  openDetail(id);
-}
+function openWorkFromActorCard(id){openDetail(id)}
 
 // 該演員被觀看過的所有場次，加總花費並統一換算成台幣
 // 花費統計三種狀態都算——票錢已經花下去了就是實際花費
@@ -7695,8 +7729,8 @@ function renderActorPage(name){
   const musicalCount=musicalWorks.reduce((s,w)=>s+getActorViewCountInWork(w,name),0);
   const playCount=playWorks.reduce((s,w)=>s+getActorViewCountInWork(w,name),0);
   // 電視劇累計次數：電視劇沒有「多刷場次」的概念，累計次數＝符合條件（此演員參演）的劇集數
-  const dramaCount=dramaWorks.length;
-  const movieCount=movieWorks.length;   // 電影一樣沒有多刷場次，次數＝參演的電影數
+  const dramaCount=dramaWorks.filter(w=>!isCameoOnlyAppearance(w,name)).length;   // 客串不算觀看次數
+  const movieCount=movieWorks.filter(w=>!isCameoOnlyAppearance(w,name)).length;   // 電影一樣沒有多刷場次，次數＝參演的電影數
   // 平均評分只計電視劇：「看完」一定有評分、「棄劇」評分固定是 0.0（也是一個真實的評分，要算進去拉低平均），
   // 只有「觀看中」是還沒評分，不算數。音樂劇目前沒有逐部評分的欄位，先不計入。
   const ratedWorks=works.filter(w=>(w.category||'drama')!=='musical' && (w.status==='done'||w.status==='dropped'));
@@ -7894,6 +7928,7 @@ function handleRoute(){
     routeWasActorPage=false;
     const cardBg=document.getElementById('actor-card-bg');
     if(cardBg) cardBg.classList.remove('open');
+    actorBack=[];
   }
 }
 window.addEventListener('hashchange', handleRoute);
@@ -8003,7 +8038,8 @@ function actorTypeCategory(actorType){
 // 該演員參演的電視劇（非音樂劇）作品數，主角跟客串都算。電視劇沒有「場次」概念，這裡的「次數」＝符合條件的劇集數，
 // 跟 getActorShowCount()（音樂劇累計場次）搭配使用，兩者相加就是總觀看次數。
 function getDramaWorkCount(name){
-  return db.filter(d=>(d.category||'drama')!=='musical' && (castNames(d.actors).includes(name)||castNames(d.cameoActors).includes(name))).length;
+  // 客串／特別演出不算觀看次數：只有「主要演員」裡有他的才算
+  return db.filter(d=>(d.category||'drama')!=='musical' && castNames(d.actors).includes(name)).length;
 }
 
 // 判斷這位演員在這部劇裡「只是客串」而不是主角：只有主角欄位裡沒有他，但客串欄位裡有，才算數。
