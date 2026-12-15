@@ -566,6 +566,8 @@ body.read-only-mode .fav-badge{display:none}
 
 /* ── 訪客模式（分享連結進入，且分享範圍選「只分享電視劇」時）：隱藏音樂劇相關頁籤 ── */
 body.guest-hide-musical #main-cat-musical-btn{display:none}
+.nav-back-btn{display:none;position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:1600;background:#7c5cff;color:#fff;border:0;border-radius:999px;padding:.55rem 1.1rem;font-size:.95rem;font-weight:700;box-shadow:0 4px 16px rgba(124,92,255,.5);cursor:pointer;font-family:inherit}
+.nav-back-btn.show{display:block}
 </style>
 </head>
 <body>
@@ -5060,6 +5062,31 @@ function deleteWatchLogEntry(dramaId,entryId,ctx){
 
 // ── 疊層導覽：點什麼，最上面就是什麼；點旁邊空白，回到上一層（最近一個打開的演員頁／作品頁）──
 var curDetailId=null,detailBack=[],actorBack=[];
+function navTopLayer(){
+  const dm=document.getElementById('detail-modal'),cb=document.getElementById('actor-card-bg');
+  const dO=dm.classList.contains('open'),cO=cb.classList.contains('open');
+  if(dO&&cO){const z=e=>parseInt(getComputedStyle(e).zIndex)||0;return z(dm)>z(cb)?'detail':'card'}
+  return dO?'detail':cO?'card':'';
+}
+function navBackOne(){
+  const t=navTopLayer();
+  if(t==='detail') closeDetailModal(); else if(t==='card') closeActorPage();
+  updateNavBack();
+}
+function updateNavBack(){
+  const btn=document.getElementById('nav-back-btn');if(!btn)return;
+  const dm=document.getElementById('detail-modal'),cb=document.getElementById('actor-card-bg');
+  const both=dm.classList.contains('open')&&cb.classList.contains('open');
+  const t=navTopLayer();
+  const deep=t==='detail'?detailBack.length>0:t==='card'?actorBack.length>0:false;
+  btn.classList.toggle('show',!!(both||deep));
+}
+(function(){
+  const ids=['detail-modal','actor-card-bg'];
+  const go=()=>{try{updateNavBack()}catch(e){}};
+  const start=()=>ids.forEach(i=>{const e=document.getElementById(i);if(e)new MutationObserver(go).observe(e,{attributes:true,attributeFilter:['class','style']})});
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start);else start();
+})();
 function stackZ(el,other,base){   // 把 el 放在 other 的上面（other 沒開就維持預設）
   if(!el) return;
   el.style.zIndex='';
@@ -8647,6 +8674,7 @@ async function deleteMusicalActorRow(id){
   </div>
 </div>
 
+<button id="nav-back-btn" class="nav-back-btn" onclick="navBackOne()">← 返回上一層</button>
 <div id="actor-card-bg" class="actor-card-bg">
   <div class="actor-card">
     <button onclick="closeActorPage()" style="position:absolute;top:1rem;right:1rem;background:none;border:none;cursor:pointer;font-size:22px;color:#888;z-index:1;width:32px;height:32px">×</button>
