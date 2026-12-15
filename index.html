@@ -568,6 +568,8 @@ body.read-only-mode .fav-badge{display:none}
 body.guest-hide-musical #main-cat-musical-btn{display:none}
 .guest-collection-only>*:not(#collection-modal):not(script):not(style){display:none!important}
 body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-share-btn{display:none}
+.coll-grp>summary::-webkit-details-marker{display:none}
+.coll-grp[open]>summary .coll-chev{transform:rotate(90deg)}
 .nav-back-btn{display:none;position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:1600;background:#7c5cff;color:#fff;border:0;border-radius:999px;padding:.55rem 1.1rem;font-size:.95rem;font-weight:700;box-shadow:0 4px 16px rgba(124,92,255,.5);cursor:pointer;font-family:inherit}
 .nav-back-btn.show{display:block}
 </style>
@@ -5561,9 +5563,13 @@ function renderCollection(){
   const legend=`<div style="display:flex;gap:12px;align-items:center;font-size:12px;color:#5F5F75;flex-wrap:wrap"><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.have}">有</b> 已經有</span><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.pending}">未</b> 確定有、還沒領</span><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.none}">無</b> 沒有</span><span><b style="padding:2px 8px;border-radius:6px;${FORMAT_STYLE.physical}">實體</b> <b style="padding:2px 8px;border-radius:6px;${FORMAT_STYLE.digital}">數位</b> 形式</span><span><b style="padding:2px 8px;border-radius:6px;${REC_STYLE.live}">實況</b> <b style="padding:2px 8px;border-radius:6px;${REC_STYLE.studio}">錄音室</b></span></div>`;
   const html=groups.map(g=>{
     const t=(g.m&&!isGuestMode)
-      ?`<a href="javascript:void(0)" onclick="collOpenCard('${g.m.id}')" style="font-size:16px;font-weight:700;text-decoration:none;color:#1A1A2E">${esc(g.title)}</a>`
+      ?`<a href="javascript:void(0)" onclick="event.preventDefault();event.stopPropagation();collOpenCard('${g.m.id}')" style="font-size:16px;font-weight:700;text-decoration:none;color:#1A1A2E">${esc(g.title)}</a>`
       :`<span style="font-size:16px;font-weight:700">${esc(g.title)}</span>`;
-    return `<div style="padding:14px 0 6px;border-bottom:1px solid #ECECF4"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">${t}${g.orig&&g.orig!==g.title?`<span style="font-size:12.5px;color:#5F5F75">${esc(g.orig)}</span>`:''}${(g.m||isGuestMode)?'':'<span style="font-size:11.5px;color:#5F5F75;border:1px dashed #B8B8CC;border-radius:6px;padding:1px 6px">未建卡片</span>'}</div>${g.blockList.map((b,i)=>ownBlockHtml(b,i===0)).join('')}</div>`;
+    const years=[...new Set(g.blockList.map(b=>b.year||'年度未填'))];
+    const n=g.blockList.reduce((c,b)=>c+b.items.length,0);
+    const yChips=years.map(y=>`<span style="font-size:12px;font-weight:700;color:#3C3489;background:#EEEDFE;border-radius:8px;padding:1px 9px">${esc(y)}</span>`).join('');
+    const open=(q||collOpenKeys.has(g.key))?' open':'';
+    return `<details class="coll-grp" data-key="${esc(g.key)}"${open} ontoggle="collGrpToggle(this)" style="border-bottom:1px solid #ECECF4"><summary style="list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 2px"><i class="ti ti-chevron-right coll-chev" style="font-size:14px;color:#888;transition:transform .15s"></i><span style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;flex:1;min-width:0">${t}${g.orig&&g.orig!==g.title?`<span style="font-size:12.5px;color:#5F5F75">${esc(g.orig)}</span>`:''}${(g.m||isGuestMode)?'':'<span style="font-size:11.5px;color:#5F5F75;border:1px dashed #B8B8CC;border-radius:6px;padding:1px 6px">未建卡片</span>'}</span><span style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">${yChips}<span style="font-size:12px;color:#888">${n} 項</span></span></summary><div style="padding:0 0 8px 18px">${g.blockList.map((b,i)=>ownBlockHtml(b,i===0)).join('')}</div></details>`;
   }).join('');
   body.innerHTML=`
     <div style="display:flex;justify-content:flex-end;font-size:13px;color:#5F5F75;margin:-6px 0 .6rem">${nShows} 部劇・${all.length} 個品項</div>
@@ -5573,7 +5579,13 @@ function renderCollection(){
       ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增品項</button><button class="icon-btn" onclick="importOstSheet()" style="white-space:nowrap;font-size:12px" title="匯入 Google 表格整理的 OST">匯入表格</button>`}
     </div>
     <div style="margin-bottom:.4rem">${legend}</div>
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:.2rem"><button type="button" class="icon-btn" onclick="collToggleAll(true)" style="font-size:12px">全部展開</button><button type="button" class="icon-btn" onclick="collToggleAll(false)" style="font-size:12px">全部收合</button></div>
     <div style="border-top:1px solid #E6E6F0">${html||`<p style="font-size:13px;color:#aaa;text-align:center;padding:1.4rem 0">${all.length?'沒有符合的品項':'還沒有任何品項。點「新增品項」，或到音樂劇卡片裡新增。'}</p>`}</div>`;
+}
+const collOpenKeys=new Set();
+function collGrpToggle(el){if(collQuery.trim()) return;const k=el.dataset.key;if(el.open) collOpenKeys.add(k);else collOpenKeys.delete(k)}
+function collToggleAll(open){
+  document.querySelectorAll('#coll-body details.coll-grp').forEach(e=>{e.open=open;const k=e.dataset.key;if(open) collOpenKeys.add(k);else collOpenKeys.delete(k)});
 }
 function collSetFilter(k){collFilter=k;renderCollection()}
 function collSetQuery(v){
