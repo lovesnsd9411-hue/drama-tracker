@@ -966,6 +966,10 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
     </div>
   </div>
 </div>
+<!-- 新增／編輯一個 OST／DVD 品項：疊在畫面最上層，按「編輯」就直接出現在眼前，不用往上滑 -->
+<div class="modal-bg" id="coll-form-modal" style="z-index:1450">
+  <div class="modal" id="coll-form-body" style="width:min(520px,96vw)"></div>
+</div>
 <!-- OST／DVD 收藏清單：有看過的音樂劇可以連到卡片；沒看過但有買的，只存在這份清單，不用另外建卡片 -->
 <div class="modal-bg" id="collection-modal">
   <div class="modal" style="width:min(640px,96vw)">
@@ -5051,6 +5055,7 @@ function deleteWatchLogEntry(dramaId,entryId,ctx){
 
 function openDetail(id){
   const d=db.find(x=>x.id===id);if(!d)return;
+  {const dm=document.getElementById('detail-modal');if(dm) dm.style.zIndex=detailOverActor?'1350':'';detailOverActor=false;}
   const isMusical=(d.category==='musical');
 
   if(isMusical){
@@ -5457,8 +5462,8 @@ function collVisible(){const b=document.getElementById('coll-body');return !!(b&
 function openCollection(pre){
   collFilter='all';collQuery='';collEditId=null;collFormOpen=false;collDraft=null;collReturnId=null;
   try{if(!isReadOnly&&autoLinkOwned()) save()}catch(e){}
-  if(pre&&pre.add) ownOpenForm(null,pre.add);
   renderCollection();openModal('collection-modal');
+  if(pre&&pre.add){ownOpenForm(null,pre.add);collRenderForm()}
 }
 function renderCollection(){
   const body=document.getElementById('coll-body');if(!body) return;
@@ -5496,7 +5501,6 @@ function renderCollection(){
       <input type="text" aria-label="搜尋" placeholder="搜尋劇名、年度、備註…" value="${esc(collQuery)}" oninput="collSetQuery(this.value)" autocomplete="off" style="flex:1;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px">
       ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增品項</button><button class="icon-btn" onclick="importOstSheet()" style="white-space:nowrap;font-size:12px" title="匯入 Google 表格整理的 OST">匯入表格</button>`}
     </div>
-    ${collFormOpen?collFormHtml():''}
     <div style="margin-bottom:.4rem">${legend}</div>
     <div style="border-top:1px solid #E6E6F0">${html||`<p style="font-size:13px;color:#aaa;text-align:center;padding:1.4rem 0">${all.length?'沒有符合的品項':'還沒有任何品項。點「新增品項」，或到音樂劇卡片裡新增。'}</p>`}</div>`;
 }
@@ -5525,42 +5529,36 @@ function ownOpenForm(id,pre){
   }
   collFormOpen=true;
 }
-function collOpenForm(){ownOpenForm(null,null);renderCollection()}
-function ownEdit(id){
-  ownOpenForm(id,null);
-  if(!collVisible()){   // 從音樂劇卡片過來：到收藏頁編輯，存完回到卡片
-    const it=ownedList.find(x=>x.id===id);
-    collReturnId=it&&it.musicalId||null;
-    closeModal('detail-modal');collFilter='all';collQuery='';renderCollection();openModal('collection-modal');
-  }else renderCollection();
+function collRenderForm(){
+  const body=document.getElementById('coll-form-body');if(!body) return;
+  if(collFormOpen&&collDraft){body.innerHTML=collFormHtml();openModal('coll-form-modal')}
+  else closeModal('coll-form-modal');
 }
+function collOpenForm(){ownOpenForm(null,null);collRenderForm()}
+function ownEdit(id){ownOpenForm(id,null);collRenderForm()}
 function ownAddFor(mid,kind){
   if(isReadOnly) return;
-  collReturnId=mid;
-  closeModal('detail-modal');
-  collFilter='all';collQuery='';
-  ownOpenForm(null,{musicalId:mid,kind});
-  renderCollection();openModal('collection-modal');
+  ownOpenForm(null,{musicalId:mid,kind});collRenderForm();
 }
 function ownCardByTitle(t){
   const k=String(t||'').normalize('NFC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
   if(!k) return null;
   return db.find(x=>x.category==='musical'&&([x.name,x.orig].some(n=>String(n||'').normalize('NFC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'')===k)))||null;
 }
-function collSeg(k,v){collDraft[k]=v;renderCollection()}
+function collSeg(k,v){collDraft[k]=v;collRenderForm()}
 function collDraftSet(k,v){collDraft[k]=v}
 function collTitleChanged(v){
   collDraft.title=v;
   const m=ownCardByTitle(v);
   collDraft.musicalId=m?m.id:null;
   if(!m) collDraft.seasonId='';
-  renderCollection();
+  collRenderForm();
 }
 function collPickSeason(sid){
   const m=collDraft.musicalId?db.find(d=>d.id===collDraft.musicalId):null;
   collDraft.seasonId=sid||'';
   if(m&&sid){const se=getMusicalSeasons(m).find(x=>x.id===sid);if(se){collDraft.year=seasonYearLabel(m,se);collDraft.season=se.name||''}}
-  renderCollection();
+  collRenderForm();
 }
 function collFormHtml(){
   const d=collDraft||ownDraftOf({});
@@ -5570,7 +5568,7 @@ function collFormHtml(){
   const inp=(k,ph,extra)=>`<input type="text" value="${esc(d[k]||'')}" placeholder="${ph||''}" oninput="collDraftSet('${k}',this.value)" autocomplete="off" style="padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit;${extra||''}">`;
   const names=db.filter(x=>x.category==='musical').map(x=>`<option value="${esc(x.name)}">`).join('');
   const seasonSel=m?lab('卡片的季度（選一個，年度與季度會自動帶入）',`<select onchange="collPickSeason(this.value)" style="padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit"><option value="">其他（自己填年度、季度）</option>${getMusicalSeasons(m).map(se=>`<option value="${esc(se.id)}" ${d.seasonId===se.id?'selected':''}>${esc((seasonYearLabel(m,se)||'')+' '+(se.name||''))}</option>`).join('')}</select>`):'';
-  return `<div style="background:#F8F8FC;border:1px solid #E5E5F0;border-radius:14px;padding:.9rem;margin-bottom:.8rem;display:flex;flex-direction:column;gap:12px">
+  return `<div style="display:flex;flex-direction:column;gap:12px">
     <div style="font-size:16px;font-weight:700">${collEditId?'編輯品項':'新增一個 OST／DVD'}</div>
     ${lab('劇名（選卡片，或自己打）',`<input type="text" list="coll-names" value="${esc(d.title||'')}" onchange="collTitleChanged(this.value)" oninput="collDraftSet('title',this.value)" autocomplete="off" style="padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit"><datalist id="coll-names">${names}</datalist>${m?'<span style="font-size:12px;color:#0F6E56">✓ 已對到音樂劇卡片</span>':(d.title?'<span style="font-size:12px;color:#5F5F75">沒有對到卡片，會存成「未建卡片」</span>':'')}`)}
     ${seasonSel}
@@ -5586,8 +5584,8 @@ function collFormHtml(){
 }
 function collAfterForm(){
   collFormOpen=false;collEditId=null;collDraft=null;
-  if(collReturnId){const id=collReturnId;collReturnId=null;closeModal('collection-modal');if(db.some(x=>x.id===id)) openDetail(id);return}
-  renderCollection();
+  closeModal('coll-form-modal');
+  ownRefresh();
 }
 function collCloseForm(){collAfterForm()}
 function collSave(){
@@ -7595,7 +7593,7 @@ function openActorPageFromWork(name){
   actorCardOpenedFromWork=true;
   renderActorPage(name);
   const cardBg=document.getElementById('actor-card-bg');
-  if(cardBg) cardBg.classList.add('open');
+  if(cardBg){cardBg.classList.add('open');cardBg.style.zIndex=(document.getElementById('detail-modal')||{style:{}}).style.zIndex==='1350'?'1400':''}
 }
 
 // 關閉懸浮卡片：如果是從作品詳細頁疊上來的，只關掉卡片本身，底下的作品詳細頁維持原樣；
@@ -7650,11 +7648,10 @@ function renderActorWorksList(list, el, name){
 // 從演員懸浮卡片點擊作品時使用：先清空 hash 讓卡片與總表頁面關閉，
 // 再開作品詳細頁，避免兩層彈窗疊在一起。音樂劇會看到多刷紀錄／卡司；
 // 電視劇會看到「集數」等資訊——都是同一個 openDetail()，只是資料不同。
+// 作品詳細頁直接疊在演員卡片上面（演員卡片留在底下不動）；點旁邊空白或按關閉，就回到這位演員自己的資料庫頁面。
+var detailOverActor=false;
 function openWorkFromActorCard(id){
-  // 保留在「人物總表」這一層（而不是完全清空 hash 回到主畫廊），
-  // 這樣關掉作品詳細頁時，底層畫面才會精確回到總表頁面，而不是跳回其他主頁。
-  suppressNextRouteModalClose=true;
-  location.hash='actors';
+  detailOverActor=true;
   openDetail(id);
 }
 
