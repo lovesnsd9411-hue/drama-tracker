@@ -5191,15 +5191,24 @@ function exportNowFromReminder(){exportData()}
 let collFilter='all',collQuery='',collEditId=null,collFormOpen=false,collDraft=null,collReturnId=null;
 const REC_LABEL={live:'實況',studio:'錄音室','':'實況／錄音室未填'};
 const REC_STYLE={live:'background:#DBEAFE;color:#1E3A8A',studio:'background:#D5F3EC;color:#0B5345','':'background:#fff;color:#5F5F75;border:1px dashed #B8B8CC'};
-const PHYS_LABEL={have:'有實體',pending:'未領到',none:'無實體','':'實體未填'};
-const PHYS_STYLE={have:'background:#DCFCE7;color:#14532D',pending:'background:#FEF3C7;color:#7A3E0A',none:'background:#F1F0F8;color:#3A3A52','':'background:#fff;color:#5F5F75;border:1px dashed #B8B8CC'};
+// 兩個獨立的維度：① 擁有狀態（有／未領取／無）② 形式（實體／數位）。有 OST 但只有數位是常見的情況。
+const STATUS_STYLE={have:'background:#DCFCE7;color:#14532D',pending:'background:#FEF3C7;color:#7A3E0A',none:'background:#F1F0F8;color:#3A3A52','':'background:#fff;color:#5F5F75;border:1px dashed #B8B8CC'};
+function statusLabel(it){const k=it.kind==='dvd'?'DVD':'OST';return it.status==='have'?'有'+k:it.status==='pending'?'未領取':it.status==='none'?'無'+k:'狀態未填'}
+const FORMAT_LABEL={physical:'實體',digital:'數位','':'形式未填'};
+const FORMAT_STYLE={physical:'background:#E0E7FF;color:#312E81',digital:'background:#FCE7F3;color:#831843','':'background:#fff;color:#5F5F75;border:1px dashed #B8B8CC'};
 
 function normOwned(o){
   if(!o) return o;
   if(!o.kind) o.kind='ost';
   ['name','how','url','note','year','season','title','orig'].forEach(k=>{if(o[k]===undefined||o[k]===null) o[k]=''});
   if(o.rec===undefined) o.rec='';
-  if(o.phys===undefined) o.phys='';
+  if(o.phys!==undefined&&o.status===undefined){   // 舊欄位 phys：有實體→有＋實體；未領到→未領取＋實體；無實體→有＋數位
+    o.status=o.phys==='pending'?'pending':(o.phys===''?'have':'have');
+    o.format=o.phys==='have'||o.phys==='pending'?'physical':(o.phys==='none'?'digital':'');
+  }
+  delete o.phys;
+  if(o.status===undefined) o.status='have';
+  if(o.format===undefined) o.format='';
   if(o.musicalId===undefined) o.musicalId=null;
   if(o.seasonId===undefined) o.seasonId=null;
   return o;
@@ -5225,12 +5234,12 @@ function migrateOwned(list){
     if(hasItems){
       const srcs=e.srcs||[];
       e.items.forEach(([t,h],i)=>{
-        add({kind:/dvd/i.test(t)?'dvd':'ost',name:t,rec:ownRecOf(t),phys:/實體/.test(h||'')?'have':'none',how:String(h||'').replace(/[・･·]?實體/g,'').replace(/[（）()]/g,'').trim(),url:i===0?(e.ostUrl||''):'',src:srcs.length===e.items.length?srcs[i]:undefined});
+        add({kind:/dvd/i.test(t)?'dvd':'ost',name:t,rec:ownRecOf(t),status:'have',format:/實體/.test(h||'')?'physical':'digital',how:String(h||'').replace(/[・･·]?實體/g,'').replace(/[（）()]/g,'').trim(),url:i===0?(e.ostUrl||''):'',src:srcs.length===e.items.length?srcs[i]:undefined});
       });
     }else if(e.ost==='have'||e.ost==='pending'){
-      add({kind:'ost',phys:e.ost==='pending'?'pending':'',url:e.ostUrl||'',src:e.src||(e.srcs&&e.srcs[0])||undefined});
+      add({kind:'ost',status:e.ost==='pending'?'pending':'have',format:e.ost==='pending'?'physical':'',url:e.ostUrl||'',src:e.src||(e.srcs&&e.srcs[0])||undefined});
     }
-    if(e.dvd==='have'||e.dvd==='pending') add({kind:'dvd',phys:e.dvd==='pending'?'pending':'',url:e.dvdUrl||''});
+    if(e.dvd==='have'||e.dvd==='pending') add({kind:'dvd',status:e.dvd==='pending'?'pending':'have',format:e.dvd==='pending'?'physical':'',url:e.dvdUrl||''});
     if(e.note&&!hasItems){
       if(out.length>first) out[first].note=e.note; else add({kind:'ost',note:e.note});
     }
@@ -5358,7 +5367,10 @@ function ownItemHtml(it){
         ${it.note?`<span style="white-space:pre-wrap">${esc(it.note)}</span>`:''}
       </div>
     </div>
-    <button type="button" ${ro?'disabled':''} onclick="ownPickPhys(event,'${it.id}')" title="點一下改：有實體／未領到／無實體" style="border:0;font-family:inherit;cursor:${ro?'default':'pointer'};padding:5px 11px;border-radius:8px;font-size:12.5px;font-weight:700;white-space:nowrap;${PHYS_STYLE[it.phys||'']}">${PHYS_LABEL[it.phys||'']}</button>
+    <div style="display:flex;flex-direction:column;gap:4px;align-items:stretch">
+      <button type="button" ${ro?'disabled':''} onclick="ownPickStatus(event,'${it.id}')" title="點一下改：有／未領取／無" style="border:0;font-family:inherit;cursor:${ro?'default':'pointer'};padding:4px 11px;border-radius:8px;font-size:12.5px;font-weight:700;white-space:nowrap;${STATUS_STYLE[it.status||'']}">${statusLabel(it)}</button>
+      <button type="button" ${ro?'disabled':''} onclick="ownPickFormat(event,'${it.id}')" title="點一下改：實體／數位" style="border:0;font-family:inherit;cursor:${ro?'default':'pointer'};padding:4px 11px;border-radius:8px;font-size:12.5px;font-weight:700;white-space:nowrap;${FORMAT_STYLE[it.format||'']}">${FORMAT_LABEL[it.format||'']}</button>
+    </div>
     ${linkBtn}
     ${ro?'':`<button class="icon-btn" onclick="ownEdit('${it.id}')" title="編輯" aria-label="編輯" style="padding:5px 6px"><i class="ti ti-edit"></i></button><button class="icon-btn" onclick="ownDel('${it.id}')" title="刪除" aria-label="刪除" style="padding:5px 6px;color:#B91C1C"><i class="ti ti-trash"></i></button>`}
   </div>`;
@@ -5392,7 +5404,8 @@ function ownSetField(id,k,v){
   const it=ownedList.find(x=>x.id===id);if(!it||isReadOnly) return;
   it[k]=v;save();ownRefresh();
 }
-function ownPickPhys(ev,id){ownMenu(ev,[['have','有實體',PHYS_STYLE.have],['pending','未領到',PHYS_STYLE.pending],['none','無實體（只有數位）',PHYS_STYLE.none]],v=>ownSetField(id,'phys',v))}
+function ownPickStatus(ev,id){const it=ownedList.find(x=>x.id===id);const k=it&&it.kind==='dvd'?'DVD':'OST';ownMenu(ev,[['have','有 '+k,STATUS_STYLE.have],['pending','未領取（確定有、還沒領）',STATUS_STYLE.pending],['none','無 '+k,STATUS_STYLE.none]],v=>ownSetField(id,'status',v))}
+function ownPickFormat(ev,id){ownMenu(ev,[['physical','實體',FORMAT_STYLE.physical],['digital','數位',FORMAT_STYLE.digital]],v=>ownSetField(id,'format',v))}
 function ownPickRec(ev,id){ownMenu(ev,[['live','實況',REC_STYLE.live],['studio','錄音室',REC_STYLE.studio]],v=>ownSetField(id,'rec',v))}
 function ownRefresh(){
   renderCollection();
@@ -5418,10 +5431,12 @@ function openCollection(pre){
 function renderCollection(){
   const body=document.getElementById('coll-body');if(!body) return;
   const all=ownedList.slice();
-  const cnt={all:all.length,have:all.filter(x=>x.phys==='have').length,pending:all.filter(x=>x.phys==='pending').length,live:all.filter(x=>x.rec==='live').length,studio:all.filter(x=>x.rec==='studio').length,dvd:all.filter(x=>x.kind==='dvd').length};
+  const cnt={all:all.length,have:all.filter(x=>x.status==='have').length,pending:all.filter(x=>x.status==='pending').length,physical:all.filter(x=>x.format==='physical').length,digital:all.filter(x=>x.format==='digital').length,live:all.filter(x=>x.rec==='live').length,studio:all.filter(x=>x.rec==='studio').length,dvd:all.filter(x=>x.kind==='dvd').length};
   let items=all;
-  if(collFilter==='have') items=items.filter(x=>x.phys==='have');
-  else if(collFilter==='pending') items=items.filter(x=>x.phys==='pending');
+  if(collFilter==='have') items=items.filter(x=>x.status==='have');
+  else if(collFilter==='pending') items=items.filter(x=>x.status==='pending');
+  else if(collFilter==='physical') items=items.filter(x=>x.format==='physical');
+  else if(collFilter==='digital') items=items.filter(x=>x.format==='digital');
   else if(collFilter==='live') items=items.filter(x=>x.rec==='live');
   else if(collFilter==='studio') items=items.filter(x=>x.rec==='studio');
   else if(collFilter==='dvd') items=items.filter(x=>x.kind==='dvd');
@@ -5434,7 +5449,7 @@ function renderCollection(){
     const base=tone==='warn'?'background:#FEF3C7;color:#7A3E0A':'background:#F1F0F8;color:#3A3A52';
     return `<button type="button" onclick="collSetFilter('${k}')" style="border:0;font-family:inherit;cursor:pointer;padding:7px 13px;border-radius:999px;font-size:13px;font-weight:${on?700:500};${on?'background:#3C3489;color:#fff':base}">${l} ${n}</button>`;
   };
-  const legend=`<div style="display:flex;gap:12px;align-items:center;font-size:12px;color:#5F5F75;flex-wrap:wrap"><span><b style="padding:2px 8px;border-radius:6px;${REC_STYLE.live}">實況</b> 現場錄音</span><span><b style="padding:2px 8px;border-radius:6px;${REC_STYLE.studio}">錄音室</b> 棚內錄音</span><span><b style="padding:2px 8px;border-radius:6px;${PHYS_STYLE.have}">有實體</b> 已拿到</span><span><b style="padding:2px 8px;border-radius:6px;${PHYS_STYLE.pending}">未領到</b> 確定有、還沒領</span><span><b style="padding:2px 8px;border-radius:6px;${PHYS_STYLE.none}">無實體</b> 只有數位</span></div>`;
+  const legend=`<div style="display:flex;gap:12px;align-items:center;font-size:12px;color:#5F5F75;flex-wrap:wrap"><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.have}">有</b> 已經有</span><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.pending}">未領取</b> 確定有、還沒領</span><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.none}">無</b> 沒有</span><span><b style="padding:2px 8px;border-radius:6px;${FORMAT_STYLE.physical}">實體</b> <b style="padding:2px 8px;border-radius:6px;${FORMAT_STYLE.digital}">數位</b> 形式</span><span><b style="padding:2px 8px;border-radius:6px;${REC_STYLE.live}">實況</b> <b style="padding:2px 8px;border-radius:6px;${REC_STYLE.studio}">錄音室</b></span></div>`;
   const html=groups.map(g=>{
     const t=g.m
       ?`<a href="javascript:void(0)" onclick="collOpenCard('${g.m.id}')" style="font-size:16px;font-weight:700;text-decoration:none;color:#1A1A2E">${esc(g.title)}</a>`
@@ -5443,7 +5458,7 @@ function renderCollection(){
   }).join('');
   body.innerHTML=`
     <div style="display:flex;justify-content:flex-end;font-size:13px;color:#5F5F75;margin:-6px 0 .6rem">${nShows} 部劇・${all.length} 個品項</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',cnt.all)}${chip('have','有實體',cnt.have)}${chip('pending','未領到',cnt.pending,'warn')}${chip('live','實況',cnt.live)}${chip('studio','錄音室',cnt.studio)}${chip('dvd','DVD',cnt.dvd)}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',cnt.all)}${chip('have','有',cnt.have)}${chip('pending','未領取',cnt.pending,'warn')}${chip('physical','實體',cnt.physical)}${chip('digital','數位',cnt.digital)}${chip('live','實況',cnt.live)}${chip('studio','錄音室',cnt.studio)}${chip('dvd','DVD',cnt.dvd)}</div>
     <div style="display:flex;gap:8px;margin-bottom:.6rem">
       <input type="text" aria-label="搜尋" placeholder="搜尋劇名、年度、備註…" value="${esc(collQuery)}" oninput="collSetQuery(this.value)" autocomplete="off" style="flex:1;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px">
       ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增品項</button><button class="icon-btn" onclick="importOstSheet()" style="white-space:nowrap;font-size:12px" title="匯入 Google 表格整理的 OST">匯入表格</button>`}
@@ -5461,14 +5476,14 @@ function collSetQuery(v){
 function collOpenCard(id){closeModal('collection-modal');openDetail(id)}
 
 // ── 新增／編輯一個品項 ──
-function ownDraftOf(p){return {title:'',year:'',season:'',seasonId:'',kind:'ost',rec:'live',phys:'have',name:'',how:'',url:'',note:'',musicalId:null,...p}}
+function ownDraftOf(p){return {title:'',year:'',season:'',seasonId:'',kind:'ost',rec:'live',status:'have',format:'physical',name:'',how:'',url:'',note:'',musicalId:null,...p}}
 function ownOpenForm(id,pre){
   if(isReadOnly) return;
   collEditId=id||null;
   if(id){
     const it=ownedList.find(x=>x.id===id);if(!it) return;
     const mt=ownMeta(it);
-    collDraft=ownDraftOf({title:mt.title,year:mt.year,season:mt.season,seasonId:it.seasonId||'',kind:it.kind,rec:it.rec,phys:it.phys,name:it.name,how:it.how,url:it.url,note:it.note,musicalId:it.musicalId||null});
+    collDraft=ownDraftOf({title:mt.title,year:mt.year,season:mt.season,seasonId:it.seasonId||'',kind:it.kind,rec:it.rec,status:it.status,format:it.format,name:it.name,how:it.how,url:it.url,note:it.note,musicalId:it.musicalId||null});
   }else{
     const p=pre||{};
     const m=p.musicalId?db.find(d=>d.id===p.musicalId):null;
@@ -5529,7 +5544,8 @@ function collFormHtml(){
     <div style="display:flex;gap:10px"><div style="flex:1">${lab('年度（可寫 2025-26）',inp('year','2026'))}</div><div style="flex:1">${lab('季度',inp('season','第二季'))}</div></div>
     ${lab('種類',seg('kind',[['ost','OST','background:#3C3489;color:#fff'],['dvd','DVD','background:#8A3B12;color:#fff']]))}
     ${lab('錄音室還是實況',seg('rec',[['live','實況',REC_STYLE.live],['studio','錄音室',REC_STYLE.studio]]))}
-    ${lab('有沒有實體',seg('phys',[['have','有實體',PHYS_STYLE.have],['pending','未領到',PHYS_STYLE.pending],['none','無實體',PHYS_STYLE.none]]))}
+    ${lab('擁有狀態',seg('status',[['have','有',STATUS_STYLE.have],['pending','未領取',STATUS_STYLE.pending],['none','無',STATUS_STYLE.none]]))}
+    ${lab('形式',seg('format',[['physical','實體',FORMAT_STYLE.physical],['digital','數位',FORMAT_STYLE.digital]]))}
     ${lab('品項名稱（例如 실황 OST）',inp('name','실황 OST'))}
     <div style="display:flex;gap:10px"><div style="flex:1">${lab('取得方式',inp('how','再觀／販賣／贈送'))}</div><div style="flex:2">${lab('連結（點了直接跳過去）',inp('url','https://'))}</div></div>
     ${lab('備註',`<textarea rows="2" oninput="collDraftSet('note',this.value)" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit">${esc(d.note||'')}</textarea>`)}
@@ -5547,7 +5563,7 @@ function collSave(){
   const d=collDraft;
   if(!(d.title||'').trim()&&!(d.name||'').trim()){alert('請輸入劇名');return}
   const m=d.musicalId?db.find(x=>x.id===d.musicalId):null;
-  const data={kind:d.kind,rec:d.rec,phys:d.phys,name:(d.name||'').trim(),how:(d.how||'').trim(),url:safeUrl(d.url),note:(d.note||'').trim(),year:(d.year||'').trim(),season:(d.season||'').trim(),
+  const data={kind:d.kind,rec:d.rec,status:d.status,format:d.format,name:(d.name||'').trim(),how:(d.how||'').trim(),url:safeUrl(d.url),note:(d.note||'').trim(),year:(d.year||'').trim(),season:(d.season||'').trim(),
     title:m?m.name:(d.title||'').trim(),orig:m?(m.orig||''):'',musicalId:m?m.id:null,seasonId:m?(d.seasonId||''):null};
   if(collEditId){
     const i=ownedList.findIndex(x=>x.id===collEditId);
@@ -5568,10 +5584,10 @@ function ownedRowHtml(d){
   const mine=ownedList.filter(x=>x.musicalId===d.id);
   const groups=ownGroups(mine);
   const blocks=groups.length?groups[0].blockList:[];
-  const nHave=mine.filter(x=>x.phys==='have').length,nPend=mine.filter(x=>x.phys==='pending').length;
+  const nHave=mine.filter(x=>x.status==='have').length,nPend=mine.filter(x=>x.status==='pending').length,nPhys=mine.filter(x=>x.format==='physical').length;
   const sumChip=(st,t)=>`<span style="padding:3px 10px;border-radius:999px;font-weight:700;${st}">${t}</span>`;
   const body=mine.length
-    ?`<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px">${sumChip('background:#F1F0F8;color:#3A3A52;font-weight:500','共 '+mine.length+' 個品項')}${nHave?sumChip(PHYS_STYLE.have,'有實體 '+nHave):''}${nPend?sumChip(PHYS_STYLE.pending,'未領到 '+nPend):''}</div>${blocks.map((b,i)=>`<div style="${i?'border-top:1px solid #E6E6F0;margin-top:4px;padding-top:6px':''}">${ownBlockHtml(b,true)}</div>`).join('')}`
+    ?`<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px">${sumChip('background:#F1F0F8;color:#3A3A52;font-weight:500','共 '+mine.length+' 個品項')}${nHave?sumChip(STATUS_STYLE.have,'有 '+nHave):''}${nPend?sumChip(STATUS_STYLE.pending,'未領取 '+nPend):''}${nPhys?sumChip(FORMAT_STYLE.physical,'實體 '+nPhys):''}</div>${blocks.map((b,i)=>`<div style="${i?'border-top:1px solid #E6E6F0;margin-top:4px;padding-top:6px':''}">${ownBlockHtml(b,true)}</div>`).join('')}`
     :'<div style="font-size:13px;color:#5F5F75">還沒有這部劇的 OST／DVD。</div>';
   return `<div id="owned-row" data-mid="${esc(d.id)}" style="margin:-.2rem 0 1rem;padding:16px;border:1px solid #E6E6F0;border-radius:16px;background:#FAFAFD;display:flex;flex-direction:column;gap:10px">
     <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;font-weight:700"><i class="ti ti-disc" style="color:#3C3489"></i> OST／DVD 收藏</span><a href="javascript:void(0)" onclick="closeModal('detail-modal');openCollection()" style="font-size:13px;color:#3C3489;text-decoration:none;font-weight:500">看完整清單 ›</a></div>
@@ -5592,7 +5608,7 @@ function importOstSheet(){
   // 表格裡沒寫年度的品項，跟同一部劇（名稱比對）已有年度的那筆歸在同一年（取最新的年度）
   const yearOf=new Map();
   OST_IMPORT_ROWS.forEach(r=>{if(r[0]){const k=ostKey(r[1]);if(!yearOf.has(k)||r[0]>yearOf.get(k)) yearOf.set(k,r[0])}});
-  todo.forEach(([y0,t,how,ph,url])=>{const y=y0||yearOf.get(ostKey(t))||'';ownedList.push(ownMkItem({kind:/dvd/i.test(t)?'dvd':'ost',name:t,title:ostBaseTitle(t),year:y,rec:ownRecOf(t),phys:ph?'have':'none',how,url:url||'',src:y0+'|'+t}))});
+  todo.forEach(([y0,t,how,ph,url])=>{const y=y0||yearOf.get(ostKey(t))||'';ownedList.push(ownMkItem({kind:/dvd/i.test(t)?'dvd':'ost',name:t,title:ostBaseTitle(t),year:y,rec:ownRecOf(t),status:'have',format:ph?'physical':'digital',how,url:url||'',src:y0+'|'+t}))});
   const n=autoLinkOwned();
   save();renderCollection();
   alert('完成：匯入 '+todo.length+' 個品項，其中 '+ownedList.filter(o=>o.musicalId).length+' 個已連到卡片');
