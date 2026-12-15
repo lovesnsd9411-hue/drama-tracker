@@ -5308,7 +5308,7 @@ function ownSeasonFor(m,year,seasonName){
 }
 // 還沒連到卡片的品項，名稱對得上大卡片就自動連過去；連到卡片但還沒對到季度的，用年度去對
 function autoLinkOwned(){
-  let ch=0;
+  let ch=ownDropNames();
   ownedList.forEach(it=>{
     if(it.musicalId){
       if(!it.seasonId){const m=db.find(d=>d.id===it.musicalId);if(m){const se=ownSeasonFor(m,it.year,it.season);if(se){it.seasonId=se.id;ch++}}}
@@ -5324,6 +5324,23 @@ function autoLinkOwned(){
   return ch;
 }
 
+// 品項名稱欄位已拿掉：舊資料裡的名稱，只留下「分辨用的部分」（例如 찬존자、멜로디、迷你）搬到備註
+function ownRemainder(n){
+  const base=ostBaseTitle(n);
+  return String(n).replace(base,' ').replace(/[()（）_]/g,' ').replace(/실황|스튜디오|OST|ost/g,' ').replace(/\s+/g,' ').trim();
+}
+function ownDropNames(){
+  let ch=0;
+  ownedList.forEach(it=>{
+    if(!it.name) return;
+    const mt=ownMeta(it);
+    let rem=ownRemainder(it.name);
+    if(!rem&&ostKey(it.name)!==ostKey(mt.title)&&ostKey(it.name)!==ostKey(it.title||'')) rem=it.name;
+    if(rem&&!String(it.note||'').includes(rem)) it.note=rem+(it.note?'\n'+it.note:'');
+    it.name='';ch++;
+  });
+  return ch;
+}
 function ownMeta(it){
   const m=it.musicalId?db.find(d=>d.id===it.musicalId):null;
   const se=(m&&it.seasonId)?(getMusicalSeasons(m).find(x=>x.id===it.seasonId)||null):null;
@@ -5374,12 +5391,11 @@ function ownItemHtml(it,compact){
     :(ro?'':`<button type="button" onclick="ownEdit('${it.id}')" aria-label="新增連結" title="還沒有連結，點一下補上" style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;border:1px solid #DCDCEA;background:#fff;color:#3C3489;opacity:.45;cursor:pointer"><i class="ti ti-link"></i></button>`);
   return `<div style="display:flex;align-items:center;gap:${compact?'8px':'10px'};padding:${compact?'4px 0 4px 10px':'7px 0 7px 14px'}">
     <div style="flex:1;min-width:0">
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${kindTag}<span style="font-size:${compact?'13px':'14px'};font-weight:500;line-height:1.4;word-break:break-word">${esc(it.name||'（未命名）')}</span></div>
-      <div style="font-size:12px;color:#5F5F75;margin-top:3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${kindTag}
         ${chip(REC_STYLE[it.rec||'']||'',REC_LABEL[it.rec||''],`ownPickRec(event,'${it.id}')`)}
-        ${it.how?`<span>${esc(it.how)}</span>`:''}
-        ${it.note?`<span style="white-space:pre-wrap">${esc(it.note)}</span>`:''}
+        ${chip(it.how?'background:#F1F0F8;color:#3A3A52':'background:#fff;color:#5F5F75;border:1px dashed #B8B8CC',it.how||'取得方式未填',`ownPickHow(event,'${it.id}')`)}
       </div>
+      ${it.note?`<div style="font-size:${compact?'12px':'13px'};color:#3A3A52;margin-top:3px;white-space:pre-wrap;word-break:break-word">${esc(it.note)}</div>`:''}
     </div>
     <div style="display:flex;flex-direction:${compact?'row':'column'};gap:4px;align-items:stretch">
       <button type="button" ${ro?'disabled':''} onclick="ownPickStatus(event,'${it.id}')" title="點一下改：有／未／無" style="border:0;font-family:inherit;cursor:${ro?'default':'pointer'};padding:${compact?'2px 8px':'4px 11px'};border-radius:${compact?'6px':'8px'};font-size:${compact?'11px':'12.5px'};font-weight:700;white-space:nowrap;text-align:center;min-width:${compact?'26px':'40px'};${STATUS_STYLE[it.status||'']}">${statusLabel(it)}</button>
@@ -5419,6 +5435,8 @@ function ownSetField(id,k,v){
   it[k]=v;save();ownRefresh();
 }
 function ownPickStatus(ev,id){ownMenu(ev,[['have','有',STATUS_STYLE.have],['pending','未（確定有、還沒領）',STATUS_STYLE.pending],['none','無',STATUS_STYLE.none]],v=>ownSetField(id,'status',v))}
+const HOW_OPTS=['再觀','販賣','贈送','其他'];
+function ownPickHow(ev,id){ownMenu(ev,HOW_OPTS.map(h=>[h,h,'background:#F1F0F8;color:#3A3A52']),v=>ownSetField(id,'how',v))}
 function ownPickFormat(ev,id){ownMenu(ev,[['physical','實體',FORMAT_STYLE.physical],['digital','數位',FORMAT_STYLE.digital]],v=>ownSetField(id,'format',v))}
 function ownPickRec(ev,id){ownMenu(ev,[['live','實況',REC_STYLE.live],['studio','錄音室',REC_STYLE.studio]],v=>ownSetField(id,'rec',v))}
 function ownRefresh(){
@@ -5444,6 +5462,7 @@ function openCollection(pre){
 }
 function renderCollection(){
   const body=document.getElementById('coll-body');if(!body) return;
+  if(ownDropNames()) save();
   const all=ownedList.slice();
   const cnt={all:all.length,have:all.filter(x=>x.status==='have').length,pending:all.filter(x=>x.status==='pending').length,physical:all.filter(x=>x.format==='physical').length,digital:all.filter(x=>x.format==='digital').length,live:all.filter(x=>x.rec==='live').length,studio:all.filter(x=>x.rec==='studio').length,dvd:all.filter(x=>x.kind==='dvd').length};
   let items=all;
@@ -5560,9 +5579,8 @@ function collFormHtml(){
     ${lab('錄音室還是實況',seg('rec',[['live','實況',REC_STYLE.live],['studio','錄音室',REC_STYLE.studio]]))}
     ${lab('擁有狀態',seg('status',[['have','有',STATUS_STYLE.have],['pending','未（確定有、還沒領）',STATUS_STYLE.pending],['none','無',STATUS_STYLE.none]]))}
     ${lab('形式',seg('format',[['physical','實體',FORMAT_STYLE.physical],['digital','數位',FORMAT_STYLE.digital]]))}
-    ${lab('品項名稱（例如 실황 OST）',inp('name','실황 OST'))}
-    <div style="display:flex;gap:10px"><div style="flex:1">${lab('取得方式',inp('how','再觀／販賣／贈送'))}</div><div style="flex:2">${lab('連結（點了直接跳過去）',inp('url','https://'))}</div></div>
-    ${lab('備註',`<textarea rows="2" oninput="collDraftSet('note',this.value)" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit">${esc(d.note||'')}</textarea>`)}
+    <div style="display:flex;gap:10px"><div style="flex:1">${lab('取得方式',`<select onchange="collDraftSet('how',this.value)" style="padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit"><option value="">請選擇</option>${(HOW_OPTS.includes(d.how)||!d.how?HOW_OPTS:HOW_OPTS.concat([d.how])).map(h=>`<option value="${esc(h)}" ${d.how===h?'selected':''}>${esc(h)}</option>`).join('')}</select>`)}</div><div style="flex:2">${lab('連結（點了直接跳過去）',inp('url','https://'))}</div></div>
+    ${lab('備註（例如 찬존자場、迷你版）',`<textarea rows="2" oninput="collDraftSet('note',this.value)" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit">${esc(d.note||'')}</textarea>`)}
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="icon-btn" onclick="collCloseForm()">取消</button><button class="btn-primary" onclick="collSave()">儲存</button></div>
   </div>`;
 }
@@ -5575,9 +5593,9 @@ function collCloseForm(){collAfterForm()}
 function collSave(){
   if(isReadOnly||!collDraft) return;
   const d=collDraft;
-  if(!(d.title||'').trim()&&!(d.name||'').trim()){alert('請輸入劇名');return}
+  if(!(d.title||'').trim()){alert('請輸入劇名');return}
   const m=d.musicalId?db.find(x=>x.id===d.musicalId):null;
-  const data={kind:d.kind,rec:d.rec,status:d.status,format:d.format,name:(d.name||'').trim(),how:(d.how||'').trim(),url:safeUrl(d.url),note:(d.note||'').trim(),year:(d.year||'').trim(),season:(d.season||'').trim(),
+  const data={kind:d.kind,rec:d.rec,status:d.status,format:d.format,name:'',how:(d.how||'').trim(),url:safeUrl(d.url),note:(d.note||'').trim(),year:(d.year||'').trim(),season:(d.season||'').trim(),
     title:m?m.name:(d.title||'').trim(),orig:m?(m.orig||''):'',musicalId:m?m.id:null,seasonId:m?(d.seasonId||''):null};
   if(collEditId){
     const i=ownedList.findIndex(x=>x.id===collEditId);
@@ -5597,6 +5615,7 @@ const ownOpenIds=new Set();
 function ownToggle(id,open){if(open) ownOpenIds.add(id); else ownOpenIds.delete(id)}
 function ownedRowHtml(d){
   if(isReadOnly) return '';
+  if(ownDropNames()) save();
   const mine=ownedList.filter(x=>x.musicalId===d.id);
   const groups=ownGroups(mine);
   const blocks=groups.length?groups[0].blockList:[];
