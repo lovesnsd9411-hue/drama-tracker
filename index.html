@@ -568,8 +568,26 @@ body.read-only-mode .fav-badge{display:none}
 body.guest-hide-musical #main-cat-musical-btn{display:none}
 .guest-collection-only>*:not(#collection-modal):not(script):not(style){display:none!important}
 body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-share-btn{display:none}
-.coll-grp>summary::-webkit-details-marker{display:none}
+#coll-body .coll-grp{border-bottom:1px solid #EEE}
+#coll-body .coll-tr,#coll-body .coll-head{display:grid;grid-template-columns:minmax(0,1fr) 92px 64px 64px;gap:8px;align-items:baseline;font-size:14px}
+#coll-body .coll-tr{padding:12px 2px;cursor:pointer;list-style:none;color:#1A1A2E}
+#coll-body .coll-head{padding:8px 2px;font-size:12px;color:#999;border-top:1px solid #E6E6F0;border-bottom:1px solid #EEE}
+#coll-body .coll-orig{font-size:12px;color:#888;margin-left:8px}
+#coll-body .coll-c-year{font-size:13px;color:#555}
+#coll-body .coll-c-n{font-size:13px;color:#333;text-align:left}
+#coll-body .coll-chev{font-size:13px;color:#aaa;margin-right:6px;display:inline-block;transition:transform .15s}
 .coll-grp[open]>summary .coll-chev{transform:rotate(90deg)}
+.coll-grp>summary::-webkit-details-marker{display:none}
+#coll-body .coll-sub{background:#FAFAFC;border-radius:8px;padding:4px 10px;margin:0 0 10px}
+#coll-body .coll-item{padding:8px 0;border-bottom:1px solid #F0F0F4}
+#coll-body .coll-item:last-child{border-bottom:0}
+#coll-body .coll-item-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;color:#333}
+#coll-body .coll-i-year{min-width:70px;font-weight:700}
+#coll-body .coll-i-kind{font-size:11px;color:#888;letter-spacing:.05em}
+#coll-body .coll-note{font-size:12px;color:#888;margin-top:3px;white-space:pre-wrap;word-break:break-word}
+#coll-body .coll-plain{border:0;background:none;font:inherit;color:inherit;padding:2px 0;cursor:pointer}
+#coll-body .coll-plain:hover{text-decoration:underline}
+@media(max-width:520px){#coll-body .coll-tr,#coll-body .coll-head{grid-template-columns:minmax(0,1fr) 60px 52px 52px;font-size:13px}}
 .nav-back-btn{display:none;position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:1600;background:#7c5cff;color:#fff;border:0;border-radius:999px;padding:.55rem 1.1rem;font-size:.95rem;font-weight:700;box-shadow:0 4px 16px rgba(124,92,255,.5);cursor:pointer;font-family:inherit}
 .nav-back-btn.show{display:block}
 </style>
@@ -5482,6 +5500,13 @@ function ownItemHtml(it,compact){
     ${ro?'':`<button class="icon-btn" onclick="ownEdit('${it.id}')" title="編輯" aria-label="編輯" style="padding:5px 6px"><i class="ti ti-edit"></i></button><button class="icon-btn" onclick="ownDel('${it.id}')" title="刪除" aria-label="刪除" style="padding:5px 6px;color:#B91C1C"><i class="ti ti-trash"></i></button>`}
   </div>`;
 }
+function ownRowHtml(it,b,first){
+  const ro=isReadOnly,url=safeUrl(it.url);
+  const pl=(txt,fn,extra)=>ro?`<span style="${extra||''}">${txt}</span>`:`<button type="button" class="coll-plain" onclick="${fn}" style="${extra||''}">${txt}</button>`;
+  const yr=(b.year||'年度未填')+(b.season?' '+b.season:'');
+  const stCol=it.status==='pending'?'color:#B45309;font-weight:700':it.status==='none'?'color:#999':'font-weight:700';
+  return `<div class="coll-item"><div class="coll-item-main"><span class="coll-i-year">${esc(yr)}</span><span class="coll-i-kind">${it.kind==='dvd'?'DVD':'OST'}</span>${pl(REC_LABEL[it.rec||'']||'—',`ownPickRec(event,'${it.id}')`)}${pl(FORMAT_LABEL[it.format||'']||'—',`ownPickFormat(event,'${it.id}')`)}${pl(statusLabel(it),`ownPickStatus(event,'${it.id}')`,stCol)}${pl(it.how||'取得方式未填',`ownPickHow(event,'${it.id}')`,it.how?'':'color:#bbb')}<span style="flex:1"></span>${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="開啟連結" title="${esc(url)}" style="color:#3C3489;font-size:17px;line-height:1"><i class="ti ti-link"></i></a>`:''}${ro?'':`<button class="coll-plain" onclick="ownEdit('${it.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button><button class="coll-plain" onclick="ownDel('${it.id}')" aria-label="刪除" title="刪除" style="color:#B91C1C"><i class="ti ti-trash"></i></button>`}</div>${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}</div>`;
+}
 function ownBlockHtml(b,first,compact){
   const yearTag=b.year?`<span style="font-size:12.5px;font-weight:700;color:#3C3489;background:#EEEDFE;border-radius:8px;padding:2px 10px">${esc(b.year)}</span>`:'<span style="font-size:12.5px;color:#5F5F75">年度未填</span>';
   return `<div style="display:flex;align-items:center;gap:8px;margin:${first?'6px':'10px'} 0 2px">${yearTag}${b.season?`<span style="font-size:13px;color:#3A3A52;font-weight:500">${esc(b.season)}</span>`:''}</div>${b.items.map(x=>ownItemHtml(x.it,compact)).join('')}`;
@@ -5555,21 +5580,25 @@ function renderCollection(){
   if(q) items=items.filter(it=>{const mt=ownMeta(it);return [mt.title,mt.orig,it.name,mt.year,mt.season,it.how,it.note].join(' ').toLowerCase().includes(q)});
   const groups=ownGroups(items);
   const nShows=ownGroups(all).length;
-  const chip=(k,l,n,tone)=>{
+  const chip=(k,l,n)=>{
     const on=collFilter===k;
-    const base=tone==='warn'?'background:#FEF3C7;color:#7A3E0A':'background:#F1F0F8;color:#3A3A52';
-    return `<button type="button" onclick="collSetFilter('${k}')" style="border:0;font-family:inherit;cursor:pointer;padding:7px 13px;border-radius:999px;font-size:13px;font-weight:${on?700:500};${on?'background:#3C3489;color:#fff':base}">${l} ${n}</button>`;
+    return `<button type="button" onclick="collSetFilter('${k}')" style="border:1px solid ${on?'#1A1A2E':'#E0E0EA'};font-family:inherit;cursor:pointer;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:${on?700:400};background:${on?'#1A1A2E':'#fff'};color:${on?'#fff':'#555'}">${l} ${n}</button>`;
   };
-  const legend=`<div style="display:flex;gap:12px;align-items:center;font-size:12px;color:#5F5F75;flex-wrap:wrap"><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.have}">有</b> 已經有</span><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.pending}">未</b> 確定有、還沒領</span><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.none}">無</b> 沒有</span><span><b style="padding:2px 8px;border-radius:6px;${FORMAT_STYLE.physical}">實體</b> <b style="padding:2px 8px;border-radius:6px;${FORMAT_STYLE.digital}">數位</b> 形式</span><span><b style="padding:2px 8px;border-radius:6px;${REC_STYLE.live}">實況</b> <b style="padding:2px 8px;border-radius:6px;${REC_STYLE.studio}">錄音室</b></span></div>`;
+  const legend=`<div style="font-size:12px;color:#888">有＝已經有　未＝確定有、還沒領　無＝沒有</div>`;
+  const statTxt=(list,kind)=>{
+    const l=list.filter(x=>x.it.kind===kind);if(!l.length) return '<span style="color:#bbb">—</span>';
+    const c={have:0,pending:0,none:0};l.forEach(x=>{c[x.it.status||'none']=(c[x.it.status||'none']||0)+1});
+    return [c.have?`有 ${c.have}`:'',c.pending?`<b style="color:#B45309">未 ${c.pending}</b>`:'',c.none?`<span style="color:#999">無 ${c.none}</span>`:''].filter(Boolean).join('・');
+  };
   const html=groups.map(g=>{
     const t=(g.m&&!isGuestMode)
-      ?`<a href="javascript:void(0)" onclick="event.preventDefault();event.stopPropagation();collOpenCard('${g.m.id}')" style="font-size:16px;font-weight:700;text-decoration:none;color:#1A1A2E">${esc(g.title)}</a>`
-      :`<span style="font-size:16px;font-weight:700">${esc(g.title)}</span>`;
-    const years=[...new Set(g.blockList.map(b=>b.year||'年度未填'))];
-    const n=g.blockList.reduce((c,b)=>c+b.items.length,0);
-    const yChips=years.map(y=>`<span style="font-size:12px;font-weight:700;color:#3C3489;background:#EEEDFE;border-radius:8px;padding:1px 9px">${esc(y)}</span>`).join('');
+      ?`<a href="javascript:void(0)" onclick="event.preventDefault();event.stopPropagation();collOpenCard('${g.m.id}')" style="font-weight:700;text-decoration:none;color:#1A1A2E">${esc(g.title)}</a>`
+      :`<span style="font-weight:700">${esc(g.title)}</span>`;
+    const all2=g.blockList.flatMap(b=>b.items);
+    const years=[...new Set(g.blockList.map(b=>b.year||'未填'))].join('、');
     const open=(q||collOpenKeys.has(g.key))?' open':'';
-    return `<details class="coll-grp" data-key="${esc(g.key)}"${open} ontoggle="collGrpToggle(this)" style="border-bottom:1px solid #ECECF4"><summary style="list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 2px"><i class="ti ti-chevron-right coll-chev" style="font-size:14px;color:#888;transition:transform .15s"></i><span style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;flex:1;min-width:0">${t}${g.orig&&g.orig!==g.title?`<span style="font-size:12.5px;color:#5F5F75">${esc(g.orig)}</span>`:''}${(g.m||isGuestMode)?'':'<span style="font-size:11.5px;color:#5F5F75;border:1px dashed #B8B8CC;border-radius:6px;padding:1px 6px">未建卡片</span>'}</span><span style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">${yChips}<span style="font-size:12px;color:#888">${n} 項</span></span></summary><div style="padding:0 0 8px 18px">${g.blockList.map((b,i)=>ownBlockHtml(b,i===0)).join('')}</div></details>`;
+    const sub=g.blockList.map(b=>b.items.map((x,i)=>ownRowHtml(x.it,b,i===0)).join('')).join('');
+    return `<details class="coll-grp" data-key="${esc(g.key)}"${open} ontoggle="collGrpToggle(this)"><summary class="coll-tr"><span class="coll-c-name"><i class="ti ti-chevron-right coll-chev"></i>${t}${g.orig&&g.orig!==g.title?`<span class="coll-orig">${esc(g.orig)}</span>`:''}</span><span class="coll-c-year">${esc(years)}</span><span class="coll-c-n">${statTxt(all2,'ost')}</span><span class="coll-c-n">${statTxt(all2,'dvd')}</span></summary><div class="coll-sub">${sub}</div></details>`;
   }).join('');
   body.innerHTML=`
     <div style="display:flex;justify-content:flex-end;font-size:13px;color:#5F5F75;margin:-6px 0 .6rem">${nShows} 部劇・${all.length} 個品項</div>
@@ -5580,7 +5609,7 @@ function renderCollection(){
     </div>
     <div style="margin-bottom:.4rem">${legend}</div>
     <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:.2rem"><button type="button" class="icon-btn" onclick="collToggleAll(true)" style="font-size:12px">全部展開</button><button type="button" class="icon-btn" onclick="collToggleAll(false)" style="font-size:12px">全部收合</button></div>
-    <div style="border-top:1px solid #E6E6F0">${html||`<p style="font-size:13px;color:#aaa;text-align:center;padding:1.4rem 0">${all.length?'沒有符合的品項':'還沒有任何品項。點「新增品項」，或到音樂劇卡片裡新增。'}</p>`}</div>`;
+    <div class="coll-head"><span class="coll-c-name">劇名</span><span class="coll-c-year">年度</span><span class="coll-c-n">OST</span><span class="coll-c-n">DVD</span></div><div>${html||`<p style="font-size:13px;color:#aaa;text-align:center;padding:1.4rem 0">${all.length?'沒有符合的品項':'還沒有任何品項。點「新增品項」，或到音樂劇卡片裡新增。'}</p>`}</div>`;
 }
 const collOpenKeys=new Set();
 function collGrpToggle(el){if(collQuery.trim()) return;const k=el.dataset.key;if(el.open) collOpenKeys.add(k);else collOpenKeys.delete(k)}
