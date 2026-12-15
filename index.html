@@ -604,6 +604,7 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
           <button class="more-menu-item" onclick="openOverdueModal();closeMoreMenu()"><i class="ti ti-alert-triangle"></i> 逾期未觀看總覽</button>
           <div class="more-menu-divider"></div>
           <div class="more-menu-section">收藏</div>
+          <button class="more-menu-item" onclick="openQuickMusical();closeMoreMenu()"><i class="ti ti-wand"></i> 快速建立音樂劇</button>
           <button class="more-menu-item" onclick="openCollection();closeMoreMenu()"><i class="ti ti-disc"></i> OST／DVD 收藏</button>
           <div class="more-menu-divider"></div>
           <div class="more-menu-section">備份與分享</div>
@@ -944,6 +945,27 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
   </div>
 </div>
 
+<!-- 快速建立音樂劇：貼上劇名＋演出日期（＋卡司），自動建大卡片或補進既有卡片的該季 -->
+<div class="modal-bg" id="quick-musical-modal">
+  <div class="modal" style="width:min(640px,96vw)">
+    <div class="modal-title"><i class="ti ti-wand"></i> 快速建立音樂劇</div>
+    <p style="font-size:12.5px;color:#888;line-height:1.7;margin:0 0 .6rem">貼上<b>劇名</b>和<b>演出日期</b>就會建好大卡片；這部劇已經有卡片的話，會依日期找到該季，把演員補進去（沒有該季就新增一季）。一次可以貼好幾部，中間用一行 <code>---</code> 隔開。</p>
+    <textarea id="qm-text" rows="9" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:14px;padding:.6rem;border:1px solid #E0E0EE;border-radius:12px" placeholder="마하고니
+2026.03.01 ~ 2026.05.31
+季名：再演（可省略）
+劇種：話劇（可省略，預設音樂劇）
+角色A：演員1、演員2
+角色B：演員3
+---
+下一部…"></textarea>
+    <div id="qm-preview" style="margin-top:.6rem"></div>
+    <div class="mfooter">
+      <button class="icon-btn" onclick="closeModal('quick-musical-modal')">關閉</button>
+      <button class="icon-btn" onclick="qmPreview()">預覽</button>
+      <button class="btn-primary" onclick="qmApply()">建立／更新</button>
+    </div>
+  </div>
+</div>
 <!-- OST／DVD 收藏清單：有看過的音樂劇可以連到卡片；沒看過但有買的，只存在這份清單，不用另外建卡片 -->
 <div class="modal-bg" id="collection-modal">
   <div class="modal" style="width:min(640px,96vw)">
@@ -5626,6 +5648,117 @@ function importOstSheet(){
   const linked=ownedList.filter(o=>o.musicalId&&o.srcs&&o.srcs.length).length,free=ownedList.filter(o=>!o.musicalId&&o.src).length;
   const miss=ownedList.filter(o=>!o.musicalId&&o.src).map(o=>o.title).slice(0,40);
   alert('完成：'+(todo.length?'新匯入 '+todo.length+' 筆；':'')+'已連到卡片的 '+linked+' 列，沒有卡片的 '+free+' 列'+(n?'（合併／連結了 '+n+' 筆）':'')+(miss.length?'\n\n沒有對到卡片的：\n'+miss.join('、'):''));
+}
+
+
+// ===== 快速建立音樂劇：劇名＋演出日期（＋卡司）→ 新卡片，或補進既有卡片的該季 =====
+const QM_DATE_RE=/(\d{4})\s*[./\-年]\s*(\d{1,2})\s*[./\-月]\s*(\d{1,2})/g;
+function qmTitleKey(t){return String(t||'').normalize('NFC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'')}
+function qmParse(text){
+  return String(text||'').split(/^\s*-{3,}\s*$/m).map(b=>b.trim()).filter(Boolean).map(block=>{
+    const lines=block.split('\n').map(l=>l.trim()).filter(Boolean);
+    const out={title:'',period:'',season:'',stage:'musical',cast:[],errors:[]};
+    out.title=lines.shift()||'';
+    lines.forEach(l=>{
+      const dates=[...l.matchAll(QM_DATE_RE)];
+      if(dates.length&&!out.period&&!/[：:]/.test(l.replace(QM_DATE_RE,''))){
+        const f=m=>m[1]+'.'+String(m[2]).padStart(2,'0')+'.'+String(m[3]).padStart(2,'0');
+        out.period=dates.slice(0,2).map(f).join(' ~ ');return;
+      }
+      let m=l.match(/^(?:季名|季度|season)\s*[：:]\s*(.+)$/i);
+      if(m){out.season=m[1].trim();return}
+      m=l.match(/^(?:劇種|類型)\s*[：:]\s*(.+)$/);
+      if(m){out.stage=/話劇|戲劇|play/i.test(m[1])?'play':'musical';return}
+      m=l.match(/^(?:演員|卡司|cast)\s*[：:]\s*(.+)$/i);
+      const norm=normalizeCastValue(m?m[1]:l);
+      out.cast.push(...norm);
+    });
+    if(!out.title) out.errors.push('缺少劇名');
+    if(!out.period) out.errors.push('缺少演出日期（例如 2026.03.01 ~ 2026.05.31）');
+    return out;
+  });
+}
+function qmFindSeason(d,period,seasonName){
+  const ss=getMusicalSeasons(d);
+  const r=parsePeriodRange(period);
+  let hit=null;
+  if(r&&r.start&&!isNaN(r.start.getTime())){
+    hit=ss.find(se=>{const q=parsePeriodRange(se.period);return q&&q.start&&r.start<=q.end&&q.start<=r.end});
+  }
+  if(!hit&&seasonName) hit=ss.find(se=>(se.name||'').trim()===seasonName.trim());
+  return hit||null;
+}
+function qmPlan(blocks){
+  return blocks.map(b=>{
+    if(b.errors.length) return {b,kind:'error'};
+    const k=qmTitleKey(b.title);
+    const d=db.find(x=>x.category==='musical'&&(qmTitleKey(x.orig)===k||qmTitleKey(x.name)===k));
+    if(!d) return {b,kind:'new'};
+    const se=qmFindSeason(d,b.period,b.season);
+    return se?{b,kind:'cast',d,se}:{b,kind:'season',d};
+  });
+}
+function qmDescribe(pl){
+  const b=pl.b,cn=b.cast.length;
+  if(pl.kind==='error') return `<span style="color:#B91C1C">⚠ ${esc(b.title||'（空白）')}：${esc(b.errors.join('、'))}</span>`;
+  if(pl.kind==='new') return `<b>新增大卡片</b>「${esc(b.title)}」${b.stage==='play'?'（話劇）':''}，演出 ${esc(b.period)}${b.season?'，季名「'+esc(b.season)+'」':''}，${cn?'演員 '+cn+' 位':'先不放演員'}`;
+  if(pl.kind==='cast') return `<b>已有卡片</b>「${esc(pl.d.name)}」→ 對到「${esc(pl.se.name||'')}」（${esc(pl.se.period||'')}），${cn?'補進演員 '+cn+' 位（重複的不會加）':'沒有新演員可補'}`;
+  return `<b>已有卡片</b>「${esc(pl.d.name)}」，但沒有這個日期的季度 → 新增一季 ${esc(b.period)}${b.season?'「'+esc(b.season)+'」':''}，${cn?'演員 '+cn+' 位':'先不放演員'}`;
+}
+function openQuickMusical(){
+  if(isReadOnly) return;
+  document.getElementById('qm-preview').innerHTML='';
+  openModal('quick-musical-modal');
+}
+function qmPreview(){
+  const plans=qmPlan(qmParse(fieldVal('qm-text')));
+  document.getElementById('qm-preview').innerHTML=plans.length
+    ?`<div style="background:#F8F8FC;border-radius:12px;padding:.7rem .9rem;font-size:13px;line-height:1.7">${plans.map(pl=>'• '+qmDescribe(pl)).join('<br>')}</div>`
+    :'<p style="font-size:13px;color:#aaa">先貼上內容</p>';
+  return plans;
+}
+function qmApply(){
+  if(isReadOnly) return;
+  const plans=qmPreview();
+  const ok=plans.filter(p=>p.kind!=='error');
+  if(!ok.length) return;
+  if(plans.some(p=>p.kind==='error')&&!confirm('有格式錯誤的項目會被略過，其餘照做，可以嗎？')) return;
+  let lastId=null;const done=[];
+  ok.forEach(pl=>{
+    const b=pl.b;
+    if(pl.kind==='new'){
+      const actors=normalizeCastArray(b.cast);
+      const d={id:uid(),addedAt:Date.now(),name:b.title,orig:b.title,category:'musical',status:'',rating:0,genre:'',genres:[],platform:'',airDate:'',yearDone:'',
+        seasons:[{id:'season_0',name:b.season||'第1季',period:b.period,actors,multiRoles:[]}],
+        actors,actors_all:[],directors:[],director:'',writers:[],writer:'',note:'',poster:'',namu:'',settlementImages:[],stageType:b.stage,viewing_history:[]};
+      d.actors_all=aggregateActorsAll(actors,d);
+      reconcileMusicalCast(d);
+      db.unshift(d);lastId=d.id;done.push('新增「'+b.title+'」');
+    }else{
+      const d=pl.d;
+      if(!d.seasons||!d.seasons.length){
+        d.seasons=getMusicalSeasons(d).map((se,i)=>({id:se.id||('season_'+i),name:se.name,period:se.period||'',actors:se.cast||[],multiRoles:se.multiRoles||[]}));
+      }
+      let target;
+      if(pl.kind==='cast'){
+        target=d.seasons.find(x=>x.id===pl.se.id)||d.seasons.find(x=>(x.name||'')===(pl.se.name||''));
+      }
+      if(!target){
+        target={id:'season_'+d.seasons.length,name:b.season||('第'+(d.seasons.length+1)+'季'),period:b.period,actors:[],multiRoles:[]};
+        d.seasons.push(target);
+      }
+      if(b.period&&!target.period) target.period=b.period;
+      target.actors=normalizeCastArray((target.actors||[]).concat(b.cast));
+      const union=normalizeCastArray(d.seasons.flatMap(x=>x.actors||[]));
+      d.actors=union;d.actors_all=aggregateActorsAll(union,d);
+      reconcileMusicalCast(d);
+      lastId=d.id;done.push((pl.kind==='cast'?'補演員到「':'新增一季到「')+d.name+'」');
+    }
+  });
+  save();render();
+  closeModal('quick-musical-modal');
+  document.getElementById('qm-text').value='';
+  if(done.length===1&&lastId) openDetail(lastId); else alert('完成：\n'+done.join('\n'));
 }
 
 // ===== 一鍵複製「SHENNONG LAB｜觀劇紀錄」貼文格式（原始心得文，不經過 AI） =====
