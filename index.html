@@ -566,6 +566,8 @@ body.read-only-mode .fav-badge{display:none}
 
 /* ── 訪客模式（分享連結進入，且分享範圍選「只分享電視劇」時）：隱藏音樂劇相關頁籤 ── */
 body.guest-hide-musical #main-cat-musical-btn{display:none}
+.guest-collection-only>*:not(#collection-modal):not(script):not(style){display:none!important}
+body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-share-btn{display:none}
 .nav-back-btn{display:none;position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:1600;background:#7c5cff;color:#fff;border:0;border-radius:999px;padding:.55rem 1.1rem;font-size:.95rem;font-weight:700;box-shadow:0 4px 16px rgba(124,92,255,.5);cursor:pointer;font-family:inherit}
 .nav-back-btn.show{display:block}
 </style>
@@ -919,6 +921,7 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
       <select id="share-scope">
         <option value="drama" selected>只分享電視劇（音樂劇完全隱藏）</option>
         <option value="all">分享全部（音樂劇的金額會自動遮蔽）</option>
+        <option value="collection">只分享 OST／DVD 收藏這一頁</option>
       </select>
     </div>
     <div class="field">
@@ -973,14 +976,15 @@ body.guest-hide-musical #main-cat-musical-btn{display:none}
   <div class="modal" id="coll-form-body" style="width:min(520px,96vw)"></div>
 </div>
 <!-- OST／DVD 收藏清單：有看過的音樂劇可以連到卡片；沒看過但有買的，只存在這份清單，不用另外建卡片 -->
-<div class="modal-bg" id="collection-modal">
-  <div class="modal" style="width:min(640px,96vw)">
-    <div class="modal-title"><i class="ti ti-disc"></i> OST／DVD 收藏</div>
-    <div id="coll-body"></div>
-    <div class="mfooter">
-      <button class="icon-btn" onclick="closeModal('collection-modal')">關閉</button>
+<div id="collection-modal" class="actor-page">
+  <div class="actor-page-header">
+    <div style="display:flex;justify-content:space-between;align-items:center;max-width:760px;margin:0 auto">
+      <button class="icon-btn coll-close-btn" onclick="closeCollectionPage()"><i class="ti ti-arrow-left"></i> 返回</button>
+      <h3 style="margin:0;font-size:16px"><i class="ti ti-disc"></i> OST／DVD 收藏</h3>
+      <span style="width:64px;display:flex;justify-content:flex-end"><button class="icon-btn coll-share-btn" onclick="openCollectionShare()" title="分享這一頁（對方只能看、只能點連結）"><i class="ti ti-share"></i></button></span>
     </div>
   </div>
+  <div class="actor-page-body"><div id="coll-body"></div></div>
 </div>
 
 <div id="export-reminder" style="display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:3000;width:min(460px,92vw);background:#1A1A2E;color:#fff;border-radius:14px;padding:.9rem 1rem;box-shadow:0 8px 28px rgba(0,0,0,.28);font-size:13.5px;line-height:1.6">
@@ -2469,6 +2473,7 @@ function load(){
 }
 
 function save(){
+  if(isGuestMode) return;   // 分享連結的訪客不寫入任何資料（也不能蓋掉同一台裝置上自己的本機備份）
   // always keep a local backup copy
   localStorage.setItem(KEY,JSON.stringify(dbForSave()));
   if(!sb||sbRowId===null){return}
@@ -5069,8 +5074,18 @@ function navTopLayer(){
   return dO?'detail':cO?'card':'';
 }
 function navBackOne(){
-  const t=navTopLayer();
-  if(t==='detail') closeDetailModal(); else if(t==='card') closeActorPage();
+  const dm=document.getElementById('detail-modal'),cb=document.getElementById('actor-card-bg');
+  const cardOpen=cb.classList.contains('open');
+  if(cardOpen){   // 一鍵回到演員資料庫：把蓋在上面的作品頁全部收掉，只留最近一位演員的資料頁
+    const t=navTopLayer();
+    detailBack=[];curDetailId=null;
+    closeModal('detail-modal');clearSearchIfAny();
+    if(t==='card'&&actorBack.length){closeActorPage()}   // 最上面本來就是演員頁：退回上一位演員
+    cb.style.zIndex='';
+  }else{
+    const t=navTopLayer();
+    if(t==='detail') closeDetailModal();
+  }
   updateNavBack();
 }
 function updateNavBack(){
@@ -5080,6 +5095,7 @@ function updateNavBack(){
   const t=navTopLayer();
   const deep=t==='detail'?detailBack.length>0:t==='card'?actorBack.length>0:false;
   btn.classList.toggle('show',!!(both||deep));
+  btn.textContent=cb.classList.contains('open')?'← 返回演員資料庫':'← 返回上一層';
 }
 (function(){
   const ids=['detail-modal','actor-card-bg'];
@@ -5517,6 +5533,7 @@ function openCollection(pre){
   collFilter='all';collQuery='';collEditId=null;collFormOpen=false;collDraft=null;collReturnId=null;
   try{if(!isReadOnly&&autoLinkOwned()) save()}catch(e){}
   renderCollection();openModal('collection-modal');
+  if(location.hash!=='#collection'){try{history.pushState(null,'','#collection')}catch(e){}}
   if(pre&&pre.add){ownOpenForm(null,pre.add);collRenderForm()}
 }
 function renderCollection(){
@@ -5543,10 +5560,10 @@ function renderCollection(){
   };
   const legend=`<div style="display:flex;gap:12px;align-items:center;font-size:12px;color:#5F5F75;flex-wrap:wrap"><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.have}">有</b> 已經有</span><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.pending}">未</b> 確定有、還沒領</span><span><b style="padding:2px 8px;border-radius:6px;${STATUS_STYLE.none}">無</b> 沒有</span><span><b style="padding:2px 8px;border-radius:6px;${FORMAT_STYLE.physical}">實體</b> <b style="padding:2px 8px;border-radius:6px;${FORMAT_STYLE.digital}">數位</b> 形式</span><span><b style="padding:2px 8px;border-radius:6px;${REC_STYLE.live}">實況</b> <b style="padding:2px 8px;border-radius:6px;${REC_STYLE.studio}">錄音室</b></span></div>`;
   const html=groups.map(g=>{
-    const t=g.m
+    const t=(g.m&&!isGuestMode)
       ?`<a href="javascript:void(0)" onclick="collOpenCard('${g.m.id}')" style="font-size:16px;font-weight:700;text-decoration:none;color:#1A1A2E">${esc(g.title)}</a>`
       :`<span style="font-size:16px;font-weight:700">${esc(g.title)}</span>`;
-    return `<div style="padding:14px 0 6px;border-bottom:1px solid #ECECF4"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">${t}${g.orig&&g.orig!==g.title?`<span style="font-size:12.5px;color:#5F5F75">${esc(g.orig)}</span>`:''}${g.m?'':'<span style="font-size:11.5px;color:#5F5F75;border:1px dashed #B8B8CC;border-radius:6px;padding:1px 6px">未建卡片</span>'}</div>${g.blockList.map((b,i)=>ownBlockHtml(b,i===0)).join('')}</div>`;
+    return `<div style="padding:14px 0 6px;border-bottom:1px solid #ECECF4"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">${t}${g.orig&&g.orig!==g.title?`<span style="font-size:12.5px;color:#5F5F75">${esc(g.orig)}</span>`:''}${(g.m||isGuestMode)?'':'<span style="font-size:11.5px;color:#5F5F75;border:1px dashed #B8B8CC;border-radius:6px;padding:1px 6px">未建卡片</span>'}</div>${g.blockList.map((b,i)=>ownBlockHtml(b,i===0)).join('')}</div>`;
   }).join('');
   body.innerHTML=`
     <div style="display:flex;justify-content:flex-end;font-size:13px;color:#5F5F75;margin:-6px 0 .6rem">${nShows} 部劇・${all.length} 個品項</div>
@@ -5564,7 +5581,17 @@ function collSetQuery(v){
   const inp=document.querySelector('#coll-body input[type=text]');
   if(inp){inp.focus();inp.setSelectionRange(v.length,v.length)}
 }
-function collOpenCard(id){closeModal('collection-modal');openDetail(id)}
+function collOpenCard(id){if(isGuestMode)return;openDetail(id)}
+function closeCollectionPage(){
+  closeModal('collection-modal');
+  if(location.hash==='#collection'){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}}
+}
+function openCollectionShare(){
+  if(isReadOnly) return;
+  document.getElementById('share-scope').value='collection';
+  openShareModal();
+  document.getElementById('share-scope').value='collection';
+}
 
 // ── 新增／編輯一個品項 ──
 function ownDraftOf(p){return {title:'',year:'',season:'',seasonId:'',kind:'ost',rec:'live',status:'have',format:'physical',name:'',how:'',url:'',note:'',musicalId:null,...p}}
@@ -7328,6 +7355,19 @@ async function loadSharedData(){
     if(error) throw error;
     const row=data&&data.length?data[0]:null;
     if(!row||!row.data){ showExpiredScreen(); return; }
+    if(row.share_scope==='collection'){
+      // 只分享「OST／DVD 收藏」這一頁：訪客只拿到收藏清單，其他作品資料全部丟掉。
+      // 品項顯示用的劇名／年度先算好存在品項上，之後 db 就清空，連劇卡片的資料都不留在訪客畫面。
+      const cards=takeOwned(row.data||[],true);
+      db=cards;
+      ownedList.forEach(it=>{const mt=ownMeta(it);it.title=mt.title;it.orig=mt.orig;it.year=mt.year;it.season=mt.season;it.musicalId=null;it.seasonId=null});
+      db=[];
+      guestShareScope='collection';
+      document.body.classList.add('guest-collection-only','guest-hide-musical');
+      setSyncStatus('👀 唯讀模式','#888');
+      renderCollection();openModal('collection-modal');
+      return;
+    }
     db=takeOwned(row.data||[],false);   // 收藏清單是私人的，分享連結的訪客看不到
     guestShareScope=row.share_scope==='all'?'all':'drama';
     if(guestShareScope==='drama') document.body.classList.add('guest-hide-musical');
@@ -7940,6 +7980,15 @@ function handleRoute(){
     closeModal('detail-modal');
   }
 
+  const collOK=!isGuestMode||guestShareScope==='collection';
+  if(hash==='#collection'&&collOK){
+    if(!document.getElementById('collection-modal').classList.contains('open')){
+      collFilter='all';collQuery='';
+      renderCollection();openModal('collection-modal');
+    }
+  }else if(!(isGuestMode&&guestShareScope==='collection')){
+    closeModal('collection-modal');
+  }
   if(isActorsRoute){
     openActorsListPage();
   }else{
@@ -8674,7 +8723,7 @@ async function deleteMusicalActorRow(id){
   </div>
 </div>
 
-<button id="nav-back-btn" class="nav-back-btn" onclick="navBackOne()">← 返回上一層</button>
+<button id="nav-back-btn" class="nav-back-btn" onclick="navBackOne()">← 返回演員資料庫</button>
 <div id="actor-card-bg" class="actor-card-bg">
   <div class="actor-card">
     <button onclick="closeActorPage()" style="position:absolute;top:1rem;right:1rem;background:none;border:none;cursor:pointer;font-size:22px;color:#888;z-index:1;width:32px;height:32px">×</button>
