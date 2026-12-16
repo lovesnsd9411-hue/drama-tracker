@@ -5630,7 +5630,7 @@ function renderCollection(){
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',cnt.all)}${chip('physical','實體',cnt.physical,['#E3EDF7','#C9DBEE','#2F5D86'])}${chip('digital','數位',cnt.digital,['#E1F1EE','#C3E3DD','#2F6A60'])}${chip('have','持有',cnt.have,['#E9E7F8','#D5D1F0','#4A428F'])}${chip('pending','未領',cnt.pending,['#FBEFD9','#EFD6A8','#8A5A1A'])}${chip('none','無',cnt.none,['#EEEEF2','#DCDCE4','#6B6B7C'])}</div>
     <div style="display:flex;gap:8px;margin-bottom:.6rem">
       <input type="text" aria-label="搜尋" placeholder="搜尋劇名、年度、備註…" value="${esc(collQuery)}" oninput="collSetQuery(this.value)" autocomplete="off" style="flex:1;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px">
-      ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增品項</button><button class="icon-btn" onclick="importOstSheet()" style="white-space:nowrap;font-size:12px" title="匯入 Google 表格整理的 OST">匯入表格</button><button class="icon-btn" onclick="resetOstFromSheet()" style="white-space:nowrap;font-size:12px;color:#B91C1C" title="清空目前清單，再從表格重新匯入">清空並重新匯入</button><button class="icon-btn" onclick="restoreDeletedOst()" style="white-space:nowrap;font-size:12px" title="把之前刪掉的品項補回來（狀態是無）">還原已刪除</button>`}
+      ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增品項</button><button class="icon-btn" onclick="importOstSheet()" style="white-space:nowrap;font-size:12px" title="匯入 Google 表格整理的 OST">匯入表格</button><button class="icon-btn" onclick="addAllMusicalsAsNone()" style="white-space:nowrap;font-size:12px" title="把所有音樂劇卡片放進清單，沒有 OST 的歸在「無」">加入全部音樂劇</button><button class="icon-btn" onclick="resetOstFromSheet()" style="white-space:nowrap;font-size:12px;color:#B91C1C" title="清空目前清單，再從表格重新匯入">清空並重新匯入</button><button class="icon-btn" onclick="restoreDeletedOst()" style="white-space:nowrap;font-size:12px" title="把之前刪掉的品項補回來（狀態是無）">還原已刪除</button>`}
     </div>
     <div style="margin-bottom:.4rem">${legend}</div>
     <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:.2rem"><button type="button" class="icon-btn" onclick="collToggleAll(true)" style="font-size:12px">全部展開</button><button type="button" class="icon-btn" onclick="collToggleAll(false)" style="font-size:12px">全部收合</button></div>
@@ -5806,6 +5806,24 @@ function importOstSheet(silent){
   save();renderCollection();
   if(!silent) alert('完成：匯入 '+todo.length+' 個品項，其中 '+ownedList.filter(o=>o.musicalId).length+' 個已連到卡片');
   return todo.length;
+}
+// 把所有音樂劇卡片都放進收藏清單：還沒有任何 OST 的劇，每一季補一個「無」的 OST 品項（之後有了再改成持有）
+function addAllMusicalsAsNone(){
+  if(isReadOnly) return;
+  const cards=db.filter(d=>d.category==='musical');
+  const hasOst=new Set(ownedList.filter(o=>o.kind!=='dvd'&&o.musicalId).map(o=>o.musicalId));
+  const todo=cards.filter(m=>!hasOst.has(m.id));
+  if(!todo.length){alert('所有音樂劇卡片都已經有 OST 品項了');return}
+  let n=0;
+  todo.forEach(m=>{
+    const ss=getMusicalSeasons(m);
+    const list=ss.length?ss:[null];
+    list.forEach(se=>{
+      ownedList.push(ownMkItem({kind:'ost',status:'none',format:'',rec:'',name:'',how:'',url:'',note:'',musicalId:m.id,seasonId:se?se.id:null,title:m.name,orig:m.orig||'',year:se?(seasonYearLabel(m,se)||''):'',season:se?(se.name||''):''}));n++;
+    });
+  });
+  save();collTab='ost';collFilter='none';renderCollection();
+  alert('已把 '+todo.length+' 部還沒有 OST 的音樂劇放進清單（共 '+n+' 個品項），狀態都是「無」。\n在上面的「無」標籤可以看到；之後有了，點狀態改成「持有」。');
 }
 // 清空目前整個收藏清單，再從表格重新匯入（所有品項都是「持有」）
 function resetOstFromSheet(){
