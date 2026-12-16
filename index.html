@@ -5302,8 +5302,8 @@ let collTab='ost',collFilter='all',collQuery='',collEditId=null,collFormOpen=fal
 const REC_LABEL={live:'實況',studio:'錄音室','':'實況／錄音室未填'};
 const REC_STYLE={live:'background:#DBEAFE;color:#1E3A8A',studio:'background:#D5F3EC;color:#0B5345','':'background:#fff;color:#5F5F75;border:1px dashed #B8B8CC'};
 // 兩個獨立的維度：① 擁有狀態（有／未領取／無）② 形式（實體／數位）。有 OST 但只有數位是常見的情況。
-const STATUS_STYLE={have:'background:#E9E7F8;color:#4A428F',pending:'background:#FBEFD9;color:#8A5A1A',none:'background:#EEEEF2;color:#6B6B7C','':'background:#fff;color:#5F5F75;border:1px dashed #B8B8CC'};
-function statusLabel(it){return it.status==='have'?'持有':it.status==='pending'?'未領':it.status==='none'?'無':'未填'}
+const STATUS_STYLE={have:'background:#E9E7F8;color:#4A428F',pending:'background:#FBEFD9;color:#8A5A1A',none:'background:#EEEEF2;color:#6B6B7C',unreleased:'background:#fff;color:#8A8A98;border:1px solid #D8D8E2','':'background:#fff;color:#5F5F75;border:1px dashed #B8B8CC'};
+function statusLabel(it){return it.status==='have'?'持有':it.status==='pending'?'未領':it.status==='none'?'無':it.status==='unreleased'?'✕ 未發行':'未填'}
 const FORMAT_LABEL={physical:'實體',digital:'數位','':'形式未填'};
 const FORMAT_STYLE={physical:'background:#E3EDF7;color:#2F5D86',digital:'background:#E1F1EE;color:#2F6A60','':'background:#fff;color:#5F5F75;border:1px dashed #B8B8CC'};
 
@@ -5551,7 +5551,7 @@ function ownSetField(id,k,v){
   const it=ownedList.find(x=>x.id===id);if(!it||isReadOnly) return;
   it[k]=v;save();ownRefresh();
 }
-function ownPickStatus(ev,id){ownMenu(ev,[['have','持有',STATUS_STYLE.have],['pending','未領（確定有、還沒領）',STATUS_STYLE.pending],['none','無',STATUS_STYLE.none]],v=>ownSetField(id,'status',v))}
+function ownPickStatus(ev,id){ownMenu(ev,[['have','持有',STATUS_STYLE.have],['pending','未領（確定有、還沒領）',STATUS_STYLE.pending],['none','無（有發行、我沒有）',STATUS_STYLE.none],['unreleased','✕ 未發行（製作社沒出）',STATUS_STYLE.unreleased]],v=>ownSetField(id,'status',v))}
 const HOW_OPTS=['再觀','販賣','贈送','其他'];
 function ownPickHow(ev,id){ownMenu(ev,HOW_OPTS.map(h=>[h,h,'background:#F1F0F8;color:#3A3A52']),v=>ownSetField(id,'how',v))}
 function ownPickFormat(ev,id){ownMenu(ev,[['physical','實體',FORMAT_STYLE.physical],['digital','數位',FORMAT_STYLE.digital]],v=>ownSetField(id,'format',v))}
@@ -5582,12 +5582,13 @@ function castList(str){return String(str||'').split(/[、,，\/\n]+/).map(x=>x.t
 function renderCollection(){
   const body=document.getElementById('coll-body');if(!body) return;
   if(ownDropNames()) save();
-  if(!['all','physical','digital','pending','have','none'].includes(collFilter)) collFilter='all';
+  if(!['all','physical','digital','pending','have','none','unreleased'].includes(collFilter)) collFilter='all';
   const tabAll=ownedList.filter(x=>(x.kind==='dvd'?'dvd':'ost')===collTab);
   const nOst=ownedList.filter(x=>x.kind!=='dvd').length,nDvd=ownedList.length-nOst;
-  const shown=tabAll.filter(x=>x.status!=='none');const cnt={all:shown.length,pending:shown.filter(x=>x.status==='pending').length,have:shown.filter(x=>x.status==='have').length,none:tabAll.length-shown.length,physical:shown.filter(x=>x.format==='physical').length,digital:shown.filter(x=>x.format==='digital').length};
+  const shown=tabAll.filter(x=>x.status!=='none'&&x.status!=='unreleased');const cnt={all:shown.length,pending:shown.filter(x=>x.status==='pending').length,have:shown.filter(x=>x.status==='have').length,none:tabAll.filter(x=>x.status==='none').length,unreleased:tabAll.filter(x=>x.status==='unreleased').length,physical:shown.filter(x=>x.format==='physical').length,digital:shown.filter(x=>x.format==='digital').length};
   let items=shown;   // 預設不顯示「無」，要看就點上面的「無」標籤
   if(collFilter==='none') items=tabAll.filter(x=>x.status==='none');
+  else if(collFilter==='unreleased') items=tabAll.filter(x=>x.status==='unreleased');
   else if(collFilter==='pending') items=items.filter(x=>x.status==='pending');
   else if(collFilter==='have') items=items.filter(x=>x.status==='have');
   else if(collFilter==='physical') items=items.filter(x=>x.format==='physical');
@@ -5603,7 +5604,7 @@ function renderCollection(){
   const tab=(k,l,n)=>`<button type="button" onclick="collSetTab('${k}')" style="border:0;font-family:inherit;cursor:pointer;padding:8px 22px;font-size:14px;background:${collTab===k?'#1A1A2E':'#fff'};color:${collTab===k?'#fff':'#4A4A5E'};font-weight:${collTab===k?700:400}">${l} ${n}</button>`;
   const pill=(it,label)=>{
     const url=safeUrl(it.url);
-    if(it.status==='none') return `<span class="coll-pill nl">${esc(label)}</span>`;
+    if(it.status==='none'||it.status==='unreleased') return `<span class="coll-pill nl">${esc(label)}</span>`;
     if(it.status==='pending') return `<span class="coll-pill wt">${esc(label)}</span>`;
     return url
       ?`<a class="coll-pill ln" href="${esc(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" aria-label="開啟${esc(label)}連結"><i class="ti ti-link"></i>${esc(label)}</a>`
@@ -5627,7 +5628,7 @@ function renderCollection(){
   const legend=`<div style="font-size:12px;color:#6B6B80;display:flex;gap:12px;flex-wrap:wrap;align-items:center"><span><span class="coll-pill ln" style="height:22px;font-size:12px;margin:0 4px 0 0"><i class="ti ti-link"></i>2026</span>有連結</span><span><span class="coll-pill nl" style="height:22px;font-size:12px;margin:0 4px 0 0">2026</span>沒連結</span><span><span class="coll-pill wt" style="height:22px;font-size:12px;margin:0 4px 0 0">2026</span>未領（確定有、還沒領）</span></div>`;
   body.innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem;gap:8px;flex-wrap:wrap"><div style="display:flex;border:1px solid #E1E1EA;border-radius:10px;overflow:hidden">${tab('ost','OST',nOst)}${tab('dvd','DVD',nDvd)}</div><div style="font-size:13px;color:#5F5F75">${nShows} 部劇・${tabAll.length} 個品項</div></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',cnt.all)}${chip('have','持有',cnt.have,['#E9E7F8','#D5D1F0','#4A428F'])}${chip('pending','未領',cnt.pending,['#FBEFD9','#EFD6A8','#8A5A1A'])}${chip('none','無',cnt.none,['#EEEEF2','#DCDCE4','#6B6B7C'])}${chip('physical','實體',cnt.physical,['#E3EDF7','#C9DBEE','#2F5D86'])}${chip('digital','數位',cnt.digital,['#E1F1EE','#C3E3DD','#2F6A60'])}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',cnt.all)}${chip('have','持有',cnt.have,['#E9E7F8','#D5D1F0','#4A428F'])}${chip('pending','未領',cnt.pending,['#FBEFD9','#EFD6A8','#8A5A1A'])}${chip('none','無',cnt.none,['#EEEEF2','#DCDCE4','#6B6B7C'])}${chip('unreleased','✕ 未發行',cnt.unreleased,['#fff','#D8D8E2','#8A8A98'])}${chip('physical','實體',cnt.physical,['#E3EDF7','#C9DBEE','#2F5D86'])}${chip('digital','數位',cnt.digital,['#E1F1EE','#C3E3DD','#2F6A60'])}</div>
     <div style="display:flex;gap:8px;margin-bottom:.6rem">
       <input type="text" aria-label="搜尋" placeholder="搜尋劇名、年度、備註…" value="${esc(collQuery)}" oninput="collSetQuery(this.value)" autocomplete="off" style="flex:1;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px">
       ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增品項</button><button type="button" class="icon-btn" onclick="collToggleMenu(event)" aria-label="更多" title="更多" style="font-size:18px;line-height:1;padding:.2rem .55rem"><i class="ti ti-dots-vertical"></i></button>`}
@@ -5742,7 +5743,7 @@ function collFormHtml(){
     ${lab('種類',seg('kind',[['ost','OST','background:#3C3489;color:#fff'],['dvd','DVD','background:#8A3B12;color:#fff']]))}
     ${lab('錄音室還是實況',seg('rec',[['live','實況',REC_STYLE.live],['studio','錄音室',REC_STYLE.studio]]))}
     ${d.kind==='dvd'?`${lab('組別（同一年度不同卡司就用 A、B、C 區分）',inp('grp','A'))}${lab('卡司（這組收錄的演員，用頓號分開）',`${inp('cast','홍길동、김철수')}${castPick}`)}`:''}
-    ${lab('擁有狀態',seg('status',[['have','持有',STATUS_STYLE.have],['pending','未領（確定有、還沒領）',STATUS_STYLE.pending],['none','無',STATUS_STYLE.none]]))}
+    ${lab('擁有狀態',seg('status',[['have','持有',STATUS_STYLE.have],['pending','未領（確定有、還沒領）',STATUS_STYLE.pending],['none','無（有發行、我沒有）',STATUS_STYLE.none],['unreleased','✕ 未發行（製作社沒出）',STATUS_STYLE.unreleased]]))}
     ${lab('形式',seg('format',[['physical','實體',FORMAT_STYLE.physical],['digital','數位',FORMAT_STYLE.digital]]))}
     <div style="display:flex;gap:10px"><div style="flex:1">${lab('取得方式',`<select onchange="collDraftSet('how',this.value)" style="padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit"><option value="">請選擇</option>${(HOW_OPTS.includes(d.how)||!d.how?HOW_OPTS:HOW_OPTS.concat([d.how])).map(h=>`<option value="${esc(h)}" ${d.how===h?'selected':''}>${esc(h)}</option>`).join('')}</select>`)}</div><div style="flex:2">${lab('連結（點了直接跳過去）',inp('url','https://'))}</div></div>
     ${lab('備註（例如 찬존자場、迷你版）',`<textarea rows="2" oninput="collDraftSet('note',this.value)" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit">${esc(d.note||'')}</textarea>`)}
