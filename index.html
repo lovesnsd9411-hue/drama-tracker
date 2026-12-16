@@ -5187,7 +5187,7 @@ function openDetail(id,opts){
     d.actors.forEach(actor=>{
       const others=db.filter(x=>x.id!==id&&x.actors&&x.actors.includes(actor));
       if(others.length){
-        blocks.push(`<div style="margin-bottom:.4rem"><span class="ppill" onclick="openActorPageFromWork('${esc(actor)}')" style="margin:0 4px 0 0">${esc(actor)}</span><span style="font-size:12px;color:#999">其他作品：</span>${others.map(x=>`<span class="cpill" onclick="closeModal('detail-modal');openDetail('${x.id}')">${esc(x.name)}</span>`).join('')}</div>`);
+        blocks.push(`<div style="margin-bottom:.4rem"><span class="ppill" onclick="openActorPageFromWork('${esc(actor)}')" style="margin:0 4px 0 0">${esc(actor)}</span><span style="font-size:12px;color:#999">其他作品：</span>${others.map(x=>`<span class="cpill" onclick="openDetail('${x.id}')">${esc(x.name)}</span>`).join('')}</div>`);
       }
     });
     if(blocks.length) relActors=`<div class="sec-title">演員的其他作品</div>${blocks.join('')}`;
@@ -5199,7 +5199,7 @@ function openDetail(id,opts){
     dDirectors.forEach(director=>{
       const others=db.filter(x=>x.id!==id&&(x.directors&&x.directors.length?x.directors:(x.director?[x.director]:[])).includes(director));
       if(others.length){
-        blocks.push(`<div style="margin-bottom:.4rem"><span class="ppill" onclick="setPerson('${esc(director)}','director')" style="margin:0 4px 0 0">${esc(director)}</span><span style="font-size:12px;color:#999">其他作品：</span>${others.map(x=>`<span class="cpill" onclick="closeModal('detail-modal');openDetail('${x.id}')">${esc(x.name)}</span>`).join('')}</div>`);
+        blocks.push(`<div style="margin-bottom:.4rem"><span class="ppill" onclick="setPerson('${esc(director)}','director')" style="margin:0 4px 0 0">${esc(director)}</span><span style="font-size:12px;color:#999">其他作品：</span>${others.map(x=>`<span class="cpill" onclick="openDetail('${x.id}')">${esc(x.name)}</span>`).join('')}</div>`);
       }
     });
     if(blocks.length) relDirectors=`<div class="sec-title">導演的其他作品</div>${blocks.join('')}`;
@@ -5211,7 +5211,7 @@ function openDetail(id,opts){
     dWriters.forEach(writer=>{
       const others=db.filter(x=>x.id!==id&&(x.writers&&x.writers.length?x.writers:(x.writer?[x.writer]:[])).includes(writer));
       if(others.length){
-        blocks.push(`<div style="margin-bottom:.4rem"><span class="ppill" onclick="setPerson('${esc(writer)}','writer')" style="margin:0 4px 0 0">${esc(writer)}</span><span style="font-size:12px;color:#999">其他作品：</span>${others.map(x=>`<span class="cpill" onclick="closeModal('detail-modal');openDetail('${x.id}')">${esc(x.name)}</span>`).join('')}</div>`);
+        blocks.push(`<div style="margin-bottom:.4rem"><span class="ppill" onclick="setPerson('${esc(writer)}','writer')" style="margin:0 4px 0 0">${esc(writer)}</span><span style="font-size:12px;color:#999">其他作品：</span>${others.map(x=>`<span class="cpill" onclick="openDetail('${x.id}')">${esc(x.name)}</span>`).join('')}</div>`);
       }
     });
     if(blocks.length) relWriters=`<div class="sec-title">編劇的其他作品</div>${blocks.join('')}`;
@@ -5627,16 +5627,27 @@ function renderCollection(){
   const legend=`<div style="font-size:12px;color:#6B6B80;display:flex;gap:12px;flex-wrap:wrap;align-items:center"><span><span class="coll-pill ln" style="height:22px;font-size:12px;margin:0 4px 0 0"><i class="ti ti-link"></i>2026</span>有連結</span><span><span class="coll-pill nl" style="height:22px;font-size:12px;margin:0 4px 0 0">2026</span>沒連結</span><span><span class="coll-pill wt" style="height:22px;font-size:12px;margin:0 4px 0 0">2026</span>未領（確定有、還沒領）</span></div>`;
   body.innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem;gap:8px;flex-wrap:wrap"><div style="display:flex;border:1px solid #E1E1EA;border-radius:10px;overflow:hidden">${tab('ost','OST',nOst)}${tab('dvd','DVD',nDvd)}</div><div style="font-size:13px;color:#5F5F75">${nShows} 部劇・${tabAll.length} 個品項</div></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',cnt.all)}${chip('physical','實體',cnt.physical,['#E3EDF7','#C9DBEE','#2F5D86'])}${chip('digital','數位',cnt.digital,['#E1F1EE','#C3E3DD','#2F6A60'])}${chip('have','持有',cnt.have,['#E9E7F8','#D5D1F0','#4A428F'])}${chip('pending','未領',cnt.pending,['#FBEFD9','#EFD6A8','#8A5A1A'])}${chip('none','無',cnt.none,['#EEEEF2','#DCDCE4','#6B6B7C'])}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',cnt.all)}${chip('have','持有',cnt.have,['#E9E7F8','#D5D1F0','#4A428F'])}${chip('pending','未領',cnt.pending,['#FBEFD9','#EFD6A8','#8A5A1A'])}${chip('none','無',cnt.none,['#EEEEF2','#DCDCE4','#6B6B7C'])}${chip('physical','實體',cnt.physical,['#E3EDF7','#C9DBEE','#2F5D86'])}${chip('digital','數位',cnt.digital,['#E1F1EE','#C3E3DD','#2F6A60'])}</div>
     <div style="display:flex;gap:8px;margin-bottom:.6rem">
       <input type="text" aria-label="搜尋" placeholder="搜尋劇名、年度、備註…" value="${esc(collQuery)}" oninput="collSetQuery(this.value)" autocomplete="off" style="flex:1;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px">
-      ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增品項</button><button class="icon-btn" onclick="importOstSheet()" style="white-space:nowrap;font-size:12px" title="匯入 Google 表格整理的 OST">匯入表格</button><button class="icon-btn" onclick="addAllMusicalsAsNone()" style="white-space:nowrap;font-size:12px" title="把所有音樂劇卡片放進清單，沒有 OST 的歸在「無」">加入全部音樂劇</button><button class="icon-btn" onclick="resetOstFromSheet()" style="white-space:nowrap;font-size:12px;color:#B91C1C" title="清空目前清單，再從表格重新匯入">清空並重新匯入</button><button class="icon-btn" onclick="restoreDeletedOst()" style="white-space:nowrap;font-size:12px" title="把之前刪掉的品項補回來（狀態是無）">還原已刪除</button>`}
+      ${isReadOnly?'':`<button class="btn-primary" onclick="collOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增品項</button><button type="button" class="icon-btn" onclick="collToggleMenu(event)" aria-label="更多" title="更多" style="font-size:18px;line-height:1;padding:.2rem .55rem"><i class="ti ti-dots-vertical"></i></button>`}
     </div>
     <div style="margin-bottom:.4rem">${legend}</div>
     <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:.2rem"><button type="button" class="icon-btn" onclick="collToggleAll(true)" style="font-size:12px">全部展開</button><button type="button" class="icon-btn" onclick="collToggleAll(false)" style="font-size:12px">全部收合</button></div>
     <div class="coll-head"><span class="coll-c-name">劇名</span><span>${collTab==='dvd'?'DVD':'OST'}</span></div><div>${html||`<p style="font-size:13px;color:#aaa;text-align:center;padding:1.4rem 0">${tabAll.length?'沒有符合的品項':'還沒有任何品項。點「新增品項」，或到音樂劇卡片裡新增。'}</p>`}</div>${castTable}`;
 }
 function collSetTab(k){collTab=k;collFilter='all';renderCollection()}
+function collToggleMenu(ev){
+  ev.stopPropagation();
+  const old=document.getElementById('coll-more-menu');if(old){old.remove();return}
+  const r=ev.currentTarget.getBoundingClientRect();
+  const m=document.createElement('div');m.id='coll-more-menu';
+  m.style.cssText='position:fixed;z-index:1700;background:#fff;border:1px solid #E0E0EA;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:6px;min-width:190px;top:'+(r.bottom+6)+'px;right:'+Math.max(8,innerWidth-r.right)+'px';
+  const it=(l,fn,st)=>`<button type="button" onclick="document.getElementById('coll-more-menu').remove();${fn}" style="display:block;width:100%;text-align:left;border:0;background:none;font-family:inherit;font-size:14px;padding:9px 12px;border-radius:8px;cursor:pointer;${st||''}">${l}</button>`;
+  m.innerHTML=it('匯入表格','importOstSheet()')+it('加入全部音樂劇（歸在無）','addAllMusicalsAsNone()')+it('還原已刪除','restoreDeletedOst()')+it('清空並重新匯入','resetOstFromSheet()','color:#B91C1C');
+  document.body.appendChild(m);
+  setTimeout(()=>document.addEventListener('click',function f(){const x=document.getElementById('coll-more-menu');if(x)x.remove();document.removeEventListener('click',f)},{once:true}),0);
+}
 const collOpenKeys=new Set();
 function collGrpToggle(el){if(collQuery.trim()) return;const k=el.dataset.key;if(el.open) collOpenKeys.add(k);else collOpenKeys.delete(k)}
 function collToggleAll(open){
