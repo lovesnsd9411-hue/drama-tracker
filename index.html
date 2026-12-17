@@ -1394,11 +1394,12 @@ let ownedList=[];
 function takeOwned(arr,apply=true){
   if(!Array.isArray(arr)) return [];
   const rec=arr.find(x=>x&&x.id===OWNED_ID);
-  if(rec&&apply) ownedList=migrateOwned(Array.isArray(rec.items)?rec.items:[]);
+  if(rec&&apply){ownedList=migrateOwned(Array.isArray(rec.items)?rec.items:[]);lastRev=Number(rec.rev)||0}
   return arr.filter(x=>!(x&&x.id===OWNED_ID));
 }
+var lastRev=0;   // 這份資料最後一次存檔的時間戳記（藏在收藏那筆紀錄裡），用來判斷雲端是不是比這台新
 function dbForSave(){
-  return ownedList.length?[...db,{id:OWNED_ID,category:'collection',items:ownedList}]:db;
+  return [...db,{id:OWNED_ID,category:'collection',items:ownedList,rev:lastRev}];
 }
 let db=[],editId=null,aFilter={type:'',val:''},aSort='rating-year',pFilter=null,viewMode='gallery';
 // 音樂劇月曆：目前顯示的年/月，預設今天所在的月份；格狀／列表二選一，不綁裝置寬度，
@@ -1603,8 +1604,29 @@ async function loadFromCloud(){
     if(error) throw error;
     if(data&&data.length){
       sbRowId=data[0].id;
-      db=takeOwned(data[0].data||[]);
-      setSyncStatus('☁️ 已同步','#0F6E56');
+      // 這台裝置上如果有「上次沒送上雲端」的修改（dirty 旗標），而雲端沒有比它更新，就先把它送上去，不要被雲端的舊資料蓋掉
+      let localRaw=null,localRev=0,localBlob=null;
+      try{localRaw=localStorage.getItem(KEY);localBlob=JSON.parse(localRaw||'null');const r=Array.isArray(localBlob)&&localBlob.find(x=>x&&x.id===OWNED_ID);localRev=r?Number(r.rev)||0:0}catch(e){}
+      const cloudRec=(data[0].data||[]).find(x=>x&&x.id===OWNED_ID);
+      const cloudRev=cloudRec?Number(cloudRec.rev)||0:0;
+      let useLocal=false;
+      try{useLocal=localStorage.getItem(DIRTY_KEY)==='1'&&Array.isArray(localBlob)&&localBlob.length&&localRev>cloudRev}catch(e){}
+      // 不管怎樣，這台原本存的內容先另存一份備用，避免任何情況下被覆蓋就找不回來
+      try{
+        if(localRaw&&localRaw!==JSON.stringify(data[0].data||[])){
+          const keys=Object.keys(localStorage).filter(k=>k.startsWith(KEY+'-stash-')).sort();
+          while(keys.length>=3) localStorage.removeItem(keys.shift());
+          localStorage.setItem(KEY+'-stash-'+Date.now(),localRaw);
+        }
+      }catch(e){}
+      if(useLocal){
+        db=takeOwned(localBlob);saveDirty=true;
+        setTimeout(pushToCloud,300);
+        setTimeout(()=>alert('這台裝置上有上次沒能同步到雲端的修改，已經幫你重新送上去了。'),800);
+      }else{
+        db=takeOwned(data[0].data||[]);
+        setSyncStatus('☁️ 已同步','#0F6E56');
+      }
     }else{
       // 這個帳號還沒有自己的資料列——多半是剛註冊的新使用者，從空清單開始，
       // 不套用 seedData() 的示範資料（那是給完全連不上雲端時的離線 fallback 用的）。
@@ -2522,24 +2544,69 @@ function load(){
   // kept for compatibility; actual loading happens in loadFromCloud()
 }
 
+var saveDirty=false,saveBusy=false,lastSyncAt=Date.now();
+const DIRTY_KEY='drama-tracker-dirty';
 function save(){
   if(isGuestMode) return;   // 分享連結的訪客不寫入任何資料（也不能蓋掉同一台裝置上自己的本機備份）
+  lastRev=Date.now();
   // always keep a local backup copy
   localStorage.setItem(KEY,JSON.stringify(dbForSave()));
-  if(!sb||sbRowId===null){return}
+  saveDirty=true;try{localStorage.setItem(DIRTY_KEY,'1')}catch(e){}
+  if(!sb||sbRowId===null){setSyncStatus('⚠️ 離線模式（只存在這台）','#B91C1C');return}
   clearTimeout(saveDebounce);
   setSyncStatus('☁️ 儲存中…','#888');
-  saveDebounce=setTimeout(async()=>{
-    try{
-      const {error}=await sb.from('dramas').update({data:dbForSave()}).eq('id',sbRowId);
-      if(error) throw error;
-      setSyncStatus('☁️ 已同步','#0F6E56');
-    }catch(e){
-      console.error('Cloud save failed',e);
-      setSyncStatus('⚠️ 儲存失敗','#B91C1C');
-    }
-  },500);
+  saveDebounce=setTimeout(pushToCloud,500);
 }
+async function pushToCloud(){
+  if(!sb||sbRowId===null||saveBusy||!saveDirty) return;
+  saveBusy=true;
+  const sent=lastRev;let failed=false;
+  try{
+    // select('id') 讓我們知道「真的有一列被更新」：登入過期或權限不對時 Supabase 不會報錯，只是更新 0 列，
+    // 以前這種情況畫面還是顯示「已同步」，其實根本沒存進去。
+    const {data,error}=await sb.from('dramas').update({data:dbForSave()}).eq('id',sbRowId).select('id');
+    if(error) throw error;
+    if(!data||!data.length) throw new Error('沒有任何資料列被更新（登入可能已過期）');
+    if(sent===lastRev){saveDirty=false;try{localStorage.removeItem(DIRTY_KEY)}catch(e){}}
+    lastSyncAt=Date.now();
+    setSyncStatus(saveDirty?'☁️ 儲存中…':'☁️ 已同步','#0F6E56');
+  }catch(e){
+    console.error('Cloud save failed',e);failed=true;
+    setSyncStatus('⚠️ 儲存失敗（會自動重試）','#B91C1C');
+  }finally{
+    saveBusy=false;
+    if(saveDirty&&sbRowId!==null) setTimeout(pushToCloud,failed?15000:300);
+  }
+}
+// 關掉分頁／切到別的程式／螢幕休眠前，把還沒送出的修改立刻送出去（以前只等 0.5 秒的延遲，來不及就掉了）；
+// 回到畫面或網路恢復時，補送失敗的、並檢查雲端有沒有比這台更新的資料。
+function flushSave(){ if(saveDirty&&sb&&sbRowId!==null){clearTimeout(saveDebounce);pushToCloud()} }
+async function checkCloudNewer(){
+  if(isGuestMode||!sb||sbRowId===null||saveBusy) return;
+  try{
+    const {data,error}=await sb.from('dramas').select('data').eq('id',sbRowId).limit(1);
+    if(error||!data||!data.length) return;
+    const rec=(data[0].data||[]).find(x=>x&&x.id===OWNED_ID);
+    const cloudRev=rec?Number(rec.rev)||0:0;
+    if(cloudRev<=lastRev) return;
+    if(saveDirty){
+      if(!confirm('雲端有比這台更新的資料（可能是在別台裝置修改的），而這台也有還沒存上去的修改。\n\n按「確定」＝以這台為準，覆蓋雲端\n按「取消」＝放棄這台的修改，改用雲端的資料')){
+        saveDirty=false;try{localStorage.removeItem(DIRTY_KEY)}catch(e){}
+      }else{lastRev=Date.now();return pushToCloud()}
+    }
+    db=takeOwned(data[0].data||[]);
+    localStorage.setItem(KEY,JSON.stringify(dbForSave()));
+    lastSyncAt=Date.now();
+    render();
+    setSyncStatus('☁️ 已同步（已載入別台的新資料）','#0F6E56');
+  }catch(e){console.error('check cloud failed',e)}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden') flushSave();
+  else{ if(saveDirty) pushToCloud(); else if(Date.now()-lastSyncAt>60000) checkCloudNewer() }
+});
+window.addEventListener('pagehide',flushSave);
+window.addEventListener('online',()=>{if(saveDirty) pushToCloud()});
 
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 
