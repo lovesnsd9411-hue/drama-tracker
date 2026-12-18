@@ -5865,10 +5865,21 @@ function ownDup(id){   // 複製整筆（同一部、同年度、同形式…，
   if(collTab==='dvd'){collOpenKeys.add('r:'+n.id);renderCollection()}
 }
 // ── DVD 的卡司版本：一筆 DVD 底下的每一組卡司＋連結（有的分 1幕／2幕）──
+function actorNormKey(n){return String(n||'').normalize('NFC').toLowerCase().replace(/[\s·・\-_.]/g,'').replace(/\(\d+\)$/,'')}
+// 打的名字對到演員資料庫裡的哪一位（忽略空格、大小寫、(99) 這種同名編號）；對不到回傳 null
+function resolveActorName(n){
+  const known=allActorNames();
+  if(known.includes(n)) return n;
+  const k=actorNormKey(n);
+  return known.find(x=>actorNormKey(x)===k)||null;
+}
 function castChipsHtml(str,cls){
-  return castList(str).map(n=>isGuestMode
-    ?`<span class="${cls}">${esc(n)}</span>`
-    :`<a href="javascript:void(0)" class="${cls} coll-cl" data-n="${esc(n)}" onclick="event.preventDefault();event.stopPropagation();openActorPageFromWork(this.dataset.n)" title="開啟演員資料庫">${esc(n)}</a>`).join('');
+  return castList(str).map(n=>{
+    const real=isGuestMode?null:resolveActorName(n);
+    return real
+      ?`<a href="javascript:void(0)" class="${cls} coll-cl" data-n="${esc(real)}" onclick="event.preventDefault();event.stopPropagation();openActorPageFromWork(this.dataset.n)" title="開啟演員資料庫">${esc(n)}</a>`
+      :`<span class="${cls}"${isGuestMode?'':' title="演員資料庫裡找不到這個名字（沒有連結）"'} style="${isGuestMode?'':'color:#8A8AA0'}">${esc(n)}</span>`;
+  }).join('');
 }
 function verLinksHtml(v){
   const pill=(t,u)=>{u=safeUrl(u);return u?`<a class="coll-lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="開啟${t}連結"><i class="ti ti-link"></i>${t}</a>`:`<span class="coll-lk off">${t}</span>`};
@@ -6079,6 +6090,7 @@ function photoImgHtml(it){
 function allActorNames(){
   const set=new Set();
   db.forEach(m=>{if((m.category||'drama')==='musical') getMusicalSeasons(m).forEach(se=>castNames(se.cast||se.actors).forEach(n=>set.add(n)))});
+  db.forEach(m=>(m.viewing_history||[]).forEach(h=>{if(h) castNames((h.viewed_actors&&h.viewed_actors.length)?h.viewed_actors:h.cast).forEach(n=>set.add(n))}));
   photoList.forEach(x=>(x.cast||[]).forEach(n=>set.add(n)));
   return [...set];
 }
