@@ -602,6 +602,9 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
 #coll-body .coll-show-sum{cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 0 4px}
 .coll-show.open .coll-show-sum .coll-chev{transform:rotate(90deg)}
 #coll-body .coll-show:not(.open) .coll-sub{display:none}
+#coll-body .coll-epitem{display:inline-flex;align-items:center;gap:1px}
+#coll-body .coll-plain.sm{font-size:12px;padding:2px 3px;opacity:.55}
+#coll-body .coll-epname i{font-size:11px;margin-right:3px}
 #coll-body .coll-epname{text-decoration:none;color:#3C3489}
 #coll-body .coll-epname:hover{background:#E4E1FA}
 #coll-body .coll-show-name{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
@@ -5742,7 +5745,10 @@ function dvdRecHtml(it){
   const acts=ro?'':`<button class="coll-plain" onclick="ownDup('${it.id}')" aria-label="複製整筆" title="複製整筆（同一部、同年度，卡司和連結一起帶過去）"><i class="ti ti-copy"></i></button><button class="coll-plain" onclick="ownEdit('${it.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button>`;
   const vs=it.versions||[];
   const mains=vs.filter(verIsMain),extras=vs.filter(v=>!verIsMain(v));
-  const ep=extras.length?`<div class="coll-epbox">${extras.map(v=>dvdVerRow(it,v,true)).join('')}</div>`:'';
+  const epLabels=[...new Set(extras.map(v=>v.label))];
+  const epItem=v=>{const u=safeUrl(v.url)||safeUrl(v.url1)||safeUrl(v.url2);const nm=esc(String(v.cast||'').trim()||'（沒填）');
+    return `<span class="coll-epitem">${u?`<a class="coll-cchip coll-epname" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="開啟影片"><i class="ti ti-link"></i>${nm}</a>`:`<span class="coll-cchip">${nm}</span>`}${ro?'':`<button class="coll-plain sm" onclick="ownVerOpen('${it.id}','${v.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button><button class="coll-plain sm" onclick="ownVerDel('${it.id}','${v.id}')" aria-label="刪除" title="刪除" style="color:#B91C1C"><i class="ti ti-trash"></i></button>`}</span>`};
+  const ep=extras.length?`<div class="coll-epbox">${epLabels.map(l=>`<div class="coll-ver"><span class="coll-lb e">${esc(l)}</span><span class="coll-ver-cast">${extras.filter(v=>v.label===l).map(epItem).join('')}</span></div>`).join('')}</div>`:'';
   const addBtn=ro?'':`<button type="button" class="coll-add-ver" onclick="ownVerOpen('${it.id}',null)"><i class="ti ti-plus"></i> 新增卡司</button>`;
   return `<div class="coll-rec2"><div class="coll-rec-sum"><b class="coll-rec-y">${esc(mt.year||'年度未填')}</b><span style="color:#555">${esc(mt.season||'')}</span>${tag(FORMAT_LABEL[it.format||'']||'形式',`ownPickFormat(event,'${it.id}')`,FORMAT_STYLE[it.format||''])}${tag(statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${howTag}<span class="coll-acts">${acts}</span></div><div class="coll-sub">${mains.map(v=>dvdVerRow(it,v,false)).join('')||(extras.length?'':'<div style="font-size:12.5px;color:#aaa;padding:4px 0">還沒有卡司</div>')}${ep}${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}${addBtn}</div></div>`;
 }
