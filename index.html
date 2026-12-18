@@ -5625,6 +5625,9 @@ function ownItemHtml(it,compact){
   const linkBtn=it.kind==='dvd'?'':url
     ?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="開啟連結" title="${esc(url)}" style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;border:1px solid #3C3489;color:#3C3489;text-decoration:none"><i class="ti ti-link"></i></a>`
     :(ro?'':`<button type="button" onclick="ownEdit('${it.id}')" aria-label="新增連結" title="還沒有連結，點一下補上" style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;border:1px solid #DCDCEA;background:#fff;color:#3C3489;opacity:.45;cursor:pointer"><i class="ti ti-link"></i></button>`);
+  if(it.status==='unreleased'){   // 沒發行就沒有實況／錄音室／取得方式／連結的問題，只留「未發行」
+    return `<div style="display:flex;align-items:center;gap:8px;padding:${compact?'4px 0 4px 10px':'7px 0 7px 14px'}"><span style="flex:1"><span style="padding:2px 10px;border-radius:6px;font-size:12px;font-weight:700;${STATUS_STYLE.unreleased}">${it.kind==='dvd'?'DVD ':'OST '}${statusLabel(it)}</span></span>${ro?'':`<button class="icon-btn" onclick="ownEdit('${it.id}')" title="編輯" aria-label="編輯" style="padding:5px 6px"><i class="ti ti-edit"></i></button><button class="icon-btn" onclick="ownDel('${it.id}')" title="刪除" aria-label="刪除" style="padding:5px 6px;color:#B91C1C"><i class="ti ti-trash"></i></button>`}</div>`;
+  }
   return `<div style="display:flex;align-items:center;gap:${compact?'8px':'10px'};padding:${compact?'4px 0 4px 10px':'7px 0 7px 14px'}">
     <div style="flex:1;min-width:0">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${kindTag}
