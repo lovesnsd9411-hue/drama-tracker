@@ -6011,10 +6011,17 @@ const ownOpenIds=new Set();
 const ownCardTabs={};
 function ownCardTab(id,k){ownCardTabs[id]=k;const el=document.querySelector('#owned-row[data-mid="'+id+'"]');const d=db.find(x=>x.id===id);if(el&&d) el.outerHTML=ownedRowHtml(d)}
 function ownToggle(id,open){if(open) ownOpenIds.add(id); else ownOpenIds.delete(id)}
+function ownCardAddMenu(ev,mid){
+  ownMenu(ev,[['ost','OST',''],['dvd','DVD',''],['photo','紙片收藏',''],['book','書籍','']],k=>{
+    if(k==='ost'||k==='dvd') ownAddFor(mid,k);
+    else if(k==='photo') photoOpenForm(null,{musicalId:mid});
+    else bookOpenForm(null,{musicalId:mid});
+  });
+}
 function ownedRowHtml(d){
   if(isReadOnly) return '';
   if(ownDropNames()) save();
-  const mine=ownedList.filter(x=>x.musicalId===d.id);
+  const mine=ownedList.filter(x=>x.musicalId===d.id&&x.status!=='none'&&x.status!=='unreleased');   // 「無」和「未發行」不是有的東西，卡片上不顯示
   const ostItems=mine.filter(x=>x.kind!=='dvd'),dvdItems=mine.filter(x=>x.kind==='dvd');
   const photos=photoList.filter(x=>x.musicalId===d.id),books=bookList.filter(x=>x.musicalId===d.id);
   const avail=[['ost','OST',ostItems.length],['dvd','DVD',dvdItems.length],['photo','紙片收藏',photos.length],['book','書籍',books.length]].filter(x=>x[2]>0);
@@ -6046,7 +6053,7 @@ function ownedRowHtml(d){
     <summary style="cursor:pointer;list-style:none;padding:10px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:14px;font-weight:700"><i class="ti ti-disc" style="color:#3C3489"></i> 收藏</span><span style="font-size:12.5px;color:#5F5F75;flex:1">${esc(sum)}</span><span style="font-size:12px;color:#5F5F75">展開／收起 ▾</span></summary>
     <div style="padding:0 14px 12px;display:flex;flex-direction:column;gap:8px">
       ${avail.length?`<div style="display:flex;border-bottom:1px solid #E4E4EC;overflow-x:auto">${avail.map(x=>tabBtn(x[0],x[1],x[2])).join('')}</div>${inner}`:'<div style="font-size:13px;color:#5F5F75">還沒有這部劇的收藏。</div>'}
-      <div style="display:flex;gap:8px;flex-wrap:wrap">${addB('＋ OST',`ownAddFor('${d.id}','ost')`,'#3C3489')}${addB('＋ DVD',`ownAddFor('${d.id}','dvd')`,'#8A3B12')}${addB('＋ 紙片',`photoOpenForm(null,{musicalId:'${d.id}'})`,'#3C3489')}${addB('＋ 書籍',`bookOpenForm(null,{musicalId:'${d.id}'})`,'#3C3489')}</div>
+      <div><button type="button" onclick="ownCardAddMenu(event,'${d.id}')" style="padding:5px 12px;border-radius:999px;border:1px dashed #B8B8CC;background:#fff;color:#3C3489;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer">＋ 新增 ▾</button></div>
     </div>
   </details>`;
 }
@@ -6292,7 +6299,8 @@ function bookOpenForm(id,pre){
   const it=id?bookList.find(x=>x.id===id):null;
   bookEditId=id||null;
   bookDraft=it?{...it}:{musicalId:(pre&&pre.musicalId)||'',seasonId:'',title:'',year:'',season:'',kind:'節目冊',how:'購買',note:''};
-  if(!it&&bookDraft.musicalId){const m=db.find(d=>d.id===bookDraft.musicalId);const ss=m?getMusicalSeasons(m):[];if(ss.length) bookDraft.seasonId=ss[ss.length-1].id}
+  if(!it&&bookDraft.musicalId){const m=db.find(d=>d.id===bookDraft.musicalId);const ss=m?getMusicalSeasons(m):[];if(ss.length){bookDraft.seasonId=ss[ss.length-1].id;bookDraft.year=seasonYearLabel(m,ss[ss.length-1])||'';bookDraft.season=ss[ss.length-1].name||''}}
+  if(it&&!it.year&&!it.season){const mt=bookMeta(it);bookDraft.year=mt.year;bookDraft.season=mt.season}
   bookRenderForm();
 }
 function bookRenderForm(){
@@ -6308,9 +6316,9 @@ function bookRenderForm(){
     ${lab('音樂劇（打幾個字就會跑出符合的）',m
       ?`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;${inpS}"><span style="font-weight:700">${esc(m.name)}</span><button type="button" onclick="bookPickMusical('')" style="border:0;background:none;color:#3C3489;font-family:inherit;font-size:13px;cursor:pointer">更換</button></div>`
       :`<input type="text" placeholder="搜尋音樂劇名稱…" oninput="bookMusicalSearch(this.value)" autocomplete="off" style="${inpS}"><div id="book-mres" style="flex-direction:column;border:1px solid #E4E4EC;border-radius:10px;max-height:190px;overflow-y:auto;display:none"></div><div style="font-size:12px;color:#8A8AA0">找不到的話，直接在下面填劇名就好</div>`)}
-    ${m
-      ?lab('季度（年度自動帶入）',`<select onchange="bookDraft.seasonId=this.value" style="${inpS}"><option value="">（不指定）</option>${seasons.map(se=>`<option value="${esc(se.id)}"${se.id===d.seasonId?' selected':''}>${esc([seasonYearLabel(m,se),se.name].filter(Boolean).join(' '))}</option>`).join('')}</select>`)
-      :lab('劇名',`<input type="text" value="${esc(d.title)}" oninput="bookDraft.title=this.value" style="${inpS}" autocomplete="off">`)+`<div style="display:flex;gap:8px"><div style="flex:1">${lab('年度',`<input type="text" value="${esc(d.year)}" placeholder="2026" oninput="bookDraft.year=this.value" style="${inpS}" autocomplete="off">`)}</div><div style="flex:1">${lab('季度',`<input type="text" value="${esc(d.season)}" placeholder="초연" oninput="bookDraft.season=this.value" style="${inpS}" autocomplete="off">`)}</div></div>`}
+    ${m?'':lab('劇名',`<input type="text" value="${esc(d.title)}" oninput="bookDraft.title=this.value" style="${inpS}" autocomplete="off">`)}
+    ${m&&seasons.length?lab('從這部劇的季度帶入（買書的季度不一定是你看的那一季，下面可以自己改）',`<select onchange="bookFillSeason(this.value)" style="${inpS}"><option value="">（選一個帶入，或直接填下面）</option>${seasons.map(se=>`<option value="${esc(se.id)}">${esc([seasonYearLabel(m,se),se.name].filter(Boolean).join(' '))}</option>`).join('')}</select>`):''}
+    <div style="display:flex;gap:8px"><div style="flex:1">${lab('年度',`<input type="text" id="book-year" value="${esc(d.year)}" placeholder="2026" oninput="bookDraft.year=this.value" style="${inpS}" autocomplete="off">`)}</div><div style="flex:1">${lab('季度',`<input type="text" id="book-season" value="${esc(d.season)}" placeholder="앵콜" oninput="bookDraft.season=this.value" style="${inpS}" autocomplete="off">`)}</div></div>
     ${lab('類別',`<div style="display:flex;gap:6px;flex-wrap:wrap">${BOOK_KINDS.map(k=>chip(d.kind===k,k,`bookDraft.kind='${k}';bookRenderForm()`)).join('')}</div>`)}
     ${lab('取得方式',`<div style="display:flex;gap:6px;flex-wrap:wrap">${hows.map(h=>chip(d.how===h,h,`bookDraft.how=bookDraft.how==='${jsStr(h)}'?'':'${jsStr(h)}';bookRenderForm()`)).join('')}</div><input type="text" value="${esc(hows.includes(d.how)?'':d.how)}" placeholder="或自己填" oninput="bookDraft.how=this.value.trim()" style="${inpS}" autocomplete="off">`)}
     ${lab('備註（選填）',`<input type="text" value="${esc(d.note||'')}" oninput="bookDraft.note=this.value" style="${inpS}" autocomplete="off">`)}
@@ -6318,7 +6326,13 @@ function bookRenderForm(){
   </div>`;
   openModal('book-form-modal');
 }
-function bookPickMusical(id){bookDraft.musicalId=id;bookDraft.seasonId='';if(id){const m=db.find(x=>x.id===id);const ss=m?getMusicalSeasons(m):[];if(ss.length) bookDraft.seasonId=ss[ss.length-1].id}bookRenderForm()}
+function bookFillSeason(sid){
+  const m=bookDraft.musicalId?db.find(x=>x.id===bookDraft.musicalId):null;if(!m||!sid) return;
+  const se=getMusicalSeasons(m).find(x=>x.id===sid);if(!se) return;
+  bookDraft.seasonId=sid;bookDraft.year=seasonYearLabel(m,se)||'';bookDraft.season=se.name||'';
+  const y=document.getElementById('book-year'),n=document.getElementById('book-season');if(y) y.value=bookDraft.year;if(n) n.value=bookDraft.season;
+}
+function bookPickMusical(id){bookDraft.musicalId=id;bookDraft.seasonId='';if(id){const m=db.find(x=>x.id===id);const ss=m?getMusicalSeasons(m):[];if(ss.length){const l=ss[ss.length-1];bookDraft.seasonId=l.id;bookDraft.year=seasonYearLabel(m,l)||'';bookDraft.season=l.name||''}}bookRenderForm()}
 function bookMusicalSearch(v){
   const box=document.getElementById('book-mres');if(!box) return;
   const q=v.trim().toLowerCase();if(!q){box.style.display='none';return}
@@ -6330,7 +6344,7 @@ function bookCloseForm(){closeModal('book-form-modal');bookDraft=null;bookEditId
 function bookSave(){
   if(isReadOnly||!bookDraft) return;
   const d=bookDraft,m=d.musicalId?db.find(x=>x.id===d.musicalId):null;
-  const data={musicalId:d.musicalId||null,seasonId:m?(d.seasonId||null):null,title:m?'':(d.title||'').trim(),year:m?'':(d.year||'').trim(),season:m?'':(d.season||'').trim(),kind:d.kind||'節目冊',how:(d.how||'').trim(),note:(d.note||'').trim()};
+  const data={musicalId:d.musicalId||null,seasonId:m?(d.seasonId||null):null,title:m?'':(d.title||'').trim(),year:(d.year||'').trim(),season:(d.season||'').trim(),kind:d.kind||'節目冊',how:(d.how||'').trim(),note:(d.note||'').trim()};
   if(!m&&!data.title){alert('請選一部音樂劇，或填劇名');return}
   if(bookEditId){const i=bookList.findIndex(x=>x.id===bookEditId);if(i>=0) bookList[i]={...bookList[i],...data}}
   else bookList.push({id:uid(),addedAt:Date.now(),...data});
