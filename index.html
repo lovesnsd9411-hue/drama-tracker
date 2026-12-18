@@ -674,8 +674,7 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
           <div class="more-menu-divider"></div>
           <div class="more-menu-section">收藏</div>
           <button class="more-menu-item" onclick="openQuickMusical();closeMoreMenu()"><i class="ti ti-wand"></i> 快速建立音樂劇</button>
-          <button class="more-menu-item" onclick="openCollection();closeMoreMenu()"><i class="ti ti-disc"></i> 收藏（OST・DVD・紙片）</button>
-          <button class="more-menu-item" onclick="openBooks();closeMoreMenu()"><i class="ti ti-books"></i> 書籍收藏</button>
+          <button class="more-menu-item" onclick="openCollection();closeMoreMenu()"><i class="ti ti-disc"></i> 收藏（OST・DVD・紙片・書籍）</button>
           <div class="more-menu-divider"></div>
           <div class="more-menu-section">備份與分享</div>
           <button class="more-menu-item" onclick="openBackupModal();closeMoreMenu()"><i class="ti ti-cloud-upload"></i> 備份與還原</button>
@@ -1042,16 +1041,6 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
   <div class="modal" id="coll-form-body" style="width:min(520px,96vw)"></div>
 </div>
 <!-- 書籍收藏 -->
-<div id="book-modal" class="actor-page">
-  <div class="actor-page-header">
-    <div style="display:flex;justify-content:space-between;align-items:center;max-width:760px;margin:0 auto">
-      <button class="icon-btn" onclick="closeBooks()"><i class="ti ti-arrow-left"></i> 返回</button>
-      <h3 style="margin:0;font-size:16px"><i class="ti ti-books"></i> 書籍收藏</h3>
-      <span style="width:64px"></span>
-    </div>
-  </div>
-  <div class="actor-page-body"><div id="book-body"></div></div>
-</div>
 <div class="modal-bg" id="book-form-modal" style="z-index:1850">
   <div class="modal" id="book-form-body" style="width:min(480px,96vw)"></div>
 </div>
@@ -5733,8 +5722,8 @@ function dvdRecHtml(it,b,showTitle,g){
 }
 function collTopTabs(){
   const nOst=ownedList.filter(x=>x.kind!=='dvd').length,nDvd=ownedList.length-nOst;
-  const t=(k,l,n)=>`<button type="button" onclick="collSetTab('${k}')" style="border:0;font-family:inherit;cursor:pointer;padding:8px 18px;font-size:14px;background:${collTab===k?'#1A1A2E':'#fff'};color:${collTab===k?'#fff':'#4A4A5E'};font-weight:${collTab===k?700:400}">${l} ${n}</button>`;
-  return `<div style="display:flex;border:1px solid #E1E1EA;border-radius:10px;overflow:hidden">${t('ost','OST',nOst)}${t('dvd','DVD',nDvd)}${isGuestMode?'':t('photo','紙片收藏',photoList.length)}</div>`;
+  const t=(k,l,n)=>`<button type="button" onclick="collSetTab('${k}')" style="border:0;font-family:inherit;cursor:pointer;padding:8px 14px;font-size:14px;background:${collTab===k?'#1A1A2E':'#fff'};color:${collTab===k?'#fff':'#4A4A5E'};font-weight:${collTab===k?700:400}">${l} ${n}</button>`;
+  return `<div style="display:flex;border:1px solid #E1E1EA;border-radius:10px;overflow:hidden">${t('ost','OST',nOst)}${t('dvd','DVD',nDvd)}${isGuestMode?'':t('photo','紙片收藏',photoList.length)+t('book','書籍',bookList.length)}</div>`;
 }
 function renderCollection(listOnly){
   const body=document.getElementById('coll-body');if(!body) return;
@@ -5742,7 +5731,11 @@ function renderCollection(listOnly){
     body.innerHTML=`<div style="margin-bottom:.7rem">${collTopTabs()}</div><div id="photo-body"></div>`;
     renderPhotos();return;
   }
-  if(collTab==='photo') collTab='ost';
+  if(collTab==='book'&&!isGuestMode){
+    body.innerHTML=`<div style="margin-bottom:.7rem">${collTopTabs()}</div><div id="book-body"></div>`;
+    renderBooks();return;
+  }
+  if(collTab==='photo'||collTab==='book') collTab='ost';
   if(ownDropNames()) save();
   if(!['all','physical','digital','pending','have','none','unreleased'].includes(collFilter)) collFilter='all';
   const tabAll=ownedList.filter(x=>(x.kind==='dvd'?'dvd':'ost')===collTab);
@@ -5805,7 +5798,7 @@ function renderCollection(listOnly){
     <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:.2rem"><button type="button" class="icon-btn" onclick="collToggleAll(true)" style="font-size:12px">全部展開</button><button type="button" class="icon-btn" onclick="collToggleAll(false)" style="font-size:12px">全部收合</button></div>
     <div id="coll-list">${listHtml}</div>`;
 }
-function collSetTab(k){collTab=k;collFilter='all';renderCollection();if(k==='photo'){if(location.hash!=='#photos'){try{history.replaceState(null,'','#photos')}catch(e){}}}else if(location.hash==='#photos'){try{history.replaceState(null,'','#collection')}catch(e){}}}
+function collSetTab(k){collTab=k;collFilter='all';renderCollection();{const h=k==='photo'?'#photos':k==='book'?'#books':'#collection';if(location.hash!==h){try{history.replaceState(null,'',h)}catch(e){}}}}
 function collToggleMenu(ev){
   ev.stopPropagation();
   const old=document.getElementById('coll-more-menu');if(old){old.remove();return}
@@ -5827,7 +5820,7 @@ function collSetQuery(v){collQuery=v;renderCollection(true)}   // 只更新下�
 function collOpenCard(id){if(isGuestMode)return;openDetail(id)}
 function closeCollectionPage(){
   closeModal('collection-modal');
-  if(location.hash==='#collection'||location.hash==='#photos'){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}}
+  if(location.hash==='#collection'||location.hash==='#photos'||location.hash==='#books'){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}}
 }
 function openCollectionShare(){
   if(isReadOnly) return;
@@ -6254,7 +6247,7 @@ function photoRowHtml(d){
   </details>`;
 }
 function photoCardTab(id,k){photoCardTabs[id]=k;cardRefresh()}
-function collRefreshTop(){const e=document.querySelector('#coll-body > div');if(e&&e.firstElementChild&&collTab==='photo') e.innerHTML=collTopTabs()}
+function collRefreshTop(){const e=document.querySelector('#coll-body > div');if(e&&e.firstElementChild&&(collTab==='photo'||collTab==='book')) e.innerHTML=collTopTabs()}
 function cardRefresh(){const el=document.getElementById('owned-row');if(el){const d=db.find(x=>x.id===el.dataset.mid);if(d) el.outerHTML=ownedRowHtml(d)}}
 
 // ===== 書籍收藏（只有文字表格）=====
@@ -6290,10 +6283,10 @@ function renderBooks(listOnly){
   <div style="display:flex;gap:8px;margin-bottom:.9rem"><input type="text" aria-label="搜尋" placeholder="搜尋劇名、年度、備註…" value="${esc(bookQuery)}" oninput="bookQuery=this.value;renderBooks(true)" autocomplete="off" style="flex:1;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px">${isReadOnly?'':`<button class="btn-primary" onclick="bookOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增</button>`}</div>
   <div id="book-list">${rows}</div>`;
 }
-function openBooks(){bookKind='all';bookQuery='';renderBooks();openModal('book-modal');if(location.hash!=='#books'){try{history.pushState(null,'','#books')}catch(e){}}}
-function closeBooks(){closeModal('book-modal');if(location.hash==='#books'){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}}}
+function openBooks(){collTab='book';bookKind='all';bookQuery='';openCollection();try{history.replaceState(null,'','#books')}catch(e){}}
+function closeBooks(){closeCollectionPage()}
 function bookDel(id){if(isReadOnly||!confirm('刪除這本書？')) return;bookList=bookList.filter(x=>x.id!==id);save();bookRefresh()}
-function bookRefresh(){renderBooks();cardRefresh()}
+function bookRefresh(){renderBooks();collRefreshTop();cardRefresh()}
 function bookOpenForm(id,pre){
   if(isReadOnly) return;
   const it=id?bookList.find(x=>x.id===id):null;
@@ -8686,8 +8679,8 @@ function handleRoute(){
       collFilter='all';collQuery='';
       renderCollection();openModal('collection-modal');
     }
-  }else if(hash==='#photos'&&!isGuestMode){
-    /* 紙片收藏在收藏頁的分頁裡，頁面保持開著 */
+  }else if((hash==='#photos'||hash==='#books')&&!isGuestMode){
+    /* 紙片收藏、書籍在收藏頁的分頁裡，頁面保持開著 */
   }else if(!(isGuestMode&&guestShareScope==='collection')){
     closeModal('collection-modal');
   }
@@ -8695,8 +8688,8 @@ function handleRoute(){
     if(!document.getElementById('collection-modal').classList.contains('open')){collTab='photo';photoKind='all';photoQuery='';renderCollection();openModal('collection-modal')}
   }
   if(hash==='#books'&&!isGuestMode){
-    if(!document.getElementById('book-modal').classList.contains('open')){bookKind='all';bookQuery='';renderBooks();openModal('book-modal')}
-  }else closeModal('book-modal');
+    if(!document.getElementById('collection-modal').classList.contains('open')){collTab='book';bookKind='all';bookQuery='';renderCollection();openModal('collection-modal')}
+  }
   if(isActorsRoute){
     openActorsListPage();
   }else{
