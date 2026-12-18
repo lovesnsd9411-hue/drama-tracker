@@ -136,6 +136,9 @@ input,select,textarea,button{font-family:inherit}
 @media(max-width:520px){.bk-row{grid-template-columns:minmax(0,1fr) 58px 44px auto auto auto;gap:5px;font-size:12.5px}}
 .ph-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:18px 12px}
 .ph-tile{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
+.ph-star{position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;background:#fff;border:1px solid #EFEFF5;color:#bbb;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.ph-star.on{color:#F59E0B;border-color:#F5D9A8}
+.ph-tile.sm .ph-star{width:20px;height:20px;font-size:10px;top:3px;right:3px}
 .ph-box{aspect-ratio:2/3;background:#fff;border:1px solid #E4E4EC;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .ph-box img{width:100%;height:100%;object-fit:contain;display:block}
 .ph-t{font-size:13px;font-weight:700;line-height:1.3;word-break:break-word}
@@ -6094,7 +6097,7 @@ function ownedRowHtml(d){
     const kinds=PHOTO_KINDS.filter(k=>cnt(k));
     let pk=photoCardTabs[d.id];if(!kinds.includes(pk)) pk=kinds[0];
     const sub=kinds.length>1?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${kinds.map(k=>`<button type="button" onclick="photoCardTab('${d.id}','${k}')" style="border:1px solid ${pk===k?'#1A1A2E':'#DCDCEA'};background:${pk===k?'#1A1A2E':'#fff'};color:${pk===k?'#fff':'#4A4A5E'};border-radius:999px;padding:3px 11px;font-size:12.5px;font-family:inherit;cursor:pointer">${k} ${cnt(k)}</button>`).join('')}</div>`:'';
-    const list=photos.filter(x=>x.kind===pk).sort((a,b)=>(b.addedAt||0)-(a.addedAt||0));
+    const list=photos.filter(x=>x.kind===pk).sort(photoSortFn);
     const ref=photoIdsRef(list);
     inner=`${sub}<div class="ph-strip">${list.map((x,i)=>photoTile(x,ref,i,true)).join('')}</div>`;
   }else if(tab==='book'){
@@ -6157,7 +6160,7 @@ function actorPhotosRefresh(name){
   wrap.style.display='none';
   const kinds=PHOTO_KINDS.filter(k=>mine.some(x=>x.kind===k));
   let k=actorPhotoKinds[name];if(!kinds.includes(k)) k=kinds[0];
-  const list=mine.filter(x=>x.kind===k).sort((a,b)=>(b.addedAt||0)-(a.addedAt||0));
+  const list=mine.filter(x=>x.kind===k).sort(photoSortFn);
   const ref=photoIdsRef(list);
   el.innerHTML=`<div style="margin-top:.8rem">${kinds.length>1?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${kinds.map(x=>`<button type="button" onclick="actorPhotoKinds[${nm}]='${x}';actorPhotosRefresh(${nm})" style="border:1px solid ${k===x?'#1A1A2E':'#DCDCEA'};background:${k===x?'#1A1A2E':'#fff'};color:${k===x?'#fff':'#4A4A5E'};border-radius:999px;padding:3px 11px;font-size:12.5px;font-family:inherit;cursor:pointer">${x} ${mine.filter(y=>y.kind===x).length}</button>`).join('')}</div>`:''}
   <div class="ph-grid">${list.map((x,i)=>photoTile(x,ref,i)).join('')}</div></div>`;
@@ -6167,15 +6170,28 @@ function photoTitleLink(mt){
   return mt.m?`<a href="javascript:void(0)" class="ph-tl" onclick="event.stopPropagation();photoOpenCard('${mt.m.id}')" style="color:inherit;text-decoration:underline;text-decoration-color:#B7B2E8;text-underline-offset:3px">${t}</a>`:t;
 }
 function photoOpenCard(id){photoViewClose();openDetail(id)}
+function photoStarBtn(it){
+  if(isReadOnly&&!it.favorite) return '';
+  return `<button type="button" class="ph-star${it.favorite?' on':''}" onclick="photoToggleFav('${it.id}',event)" title="${it.favorite?'取消最愛':'設為最愛'}" aria-label="${it.favorite?'取消最愛':'設為最愛'}"${isReadOnly?' disabled':''}><i class="ti ti-star${it.favorite?'-filled':''}"></i></button>`;
+}
+function photoToggleFav(id,ev){
+  if(ev){ev.stopPropagation();ev.preventDefault()}
+  if(isReadOnly) return;
+  const it=photoList.find(x=>x.id===id);if(!it) return;
+  it.favorite=!it.favorite;
+  save();photoRefresh();
+  if(document.getElementById('photo-viewer')&&document.getElementById('photo-viewer').style.display==='flex') photoViewRender();
+}
+function photoSortFn(a,b){return ((b.favorite?1:0)-(a.favorite?1:0))||((b.addedAt||0)-(a.addedAt||0))}
 function photoTile(it,ids,idx,compact){
   const mt=photoMeta(it);
-  return `<div class="ph-tile${compact?' sm':''}" onclick="photoViewOpen('${ids}',${idx})" role="button" tabindex="0" onkeydown="if(event.key==='Enter')photoViewOpen('${ids}',${idx})">${photoImgHtml(it)}<div class="ph-cap"><div class="ph-t">${photoTitleLink(mt)}</div><div class="ph-s">${esc(mt.season)}</div>${photoCastHtml(it)}${it.how?`<span class="ph-how">${esc(it.how)}</span>`:''}${it.note?`<div class="ph-note">${esc(it.note)}</div>`:''}</div></div>`;
+  return `<div class="ph-tile${compact?' sm':''}" onclick="photoViewOpen('${ids}',${idx})" role="button" tabindex="0" onkeydown="if(event.key==='Enter')photoViewOpen('${ids}',${idx})"><div style="position:relative">${photoImgHtml(it)}${photoStarBtn(it)}</div><div class="ph-cap"><div class="ph-t">${photoTitleLink(mt)}</div><div class="ph-s">${esc(mt.season)}</div>${photoCastHtml(it)}${it.how?`<span class="ph-how">${esc(it.how)}</span>`:''}${it.note?`<div class="ph-note">${esc(it.note)}</div>`:''}</div></div>`;
 }
 let photoIdsKey=0;const photoIdsStore={};
 function photoIdsRef(list){const k='k'+(++photoIdsKey);photoIdsStore[k]=list.map(x=>x.id);return k}
 function photoFiltered(){
   const q=photoQuery.trim().toLowerCase();
-  let list=photoList.slice().sort((a,b)=>(b.addedAt||0)-(a.addedAt||0));
+  let list=photoList.slice().sort(photoSortFn);
   if(photoKind!=='all') list=list.filter(x=>x.kind===photoKind);
   if(q) list=list.filter(x=>{const mt=photoMeta(x);return [mt.title,(mt.m&&mt.m.orig)||'',mt.season,x.kind,x.how,x.note||'',(x.cast||[]).join(' ')].join(' ').toLowerCase().includes(q)});
   return list;
@@ -6215,7 +6231,7 @@ function photoViewRender(){
   document.getElementById('pv-count').textContent=(photoViewIdx+1)+' / '+n;
   document.getElementById('pv-img').innerHTML=`<img src="${esc(safeUrl(it.url))}" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain;background:#fff;display:block">`;
   document.getElementById('pv-info').innerHTML=`<div style="font-size:16px;font-weight:700">${photoTitleLink(mt)}</div><div style="font-size:13px;color:#C9C9D6;margin-top:3px">${esc([mt.season,it.how].filter(Boolean).join(' ・ '))}</div>${it.kind==='拍立得'?`<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">${[[it.pub,'已公開過','未公開'],[it.swap,'可以交換','不交換']].map(([on,a,b])=>`<span style="font-size:12px;border-radius:999px;padding:2px 10px;border:1px solid ${on?'#B7B2E8':'#6B6B80'};background:${on?'#3C3489':'transparent'};color:${on?'#fff':'#C9C9D6'}">${on?a:b}</span>`).join('')}</div>`:''}${it.note?`<div style="font-size:13px;color:#E4E4EE;margin-top:4px;white-space:pre-wrap">${esc(it.note)}</div>`:''}${(it.cast||[]).length?`<div style="font-size:13px;margin-top:3px">${it.cast.map(n=>isGuestMode?esc(n):`<a href="javascript:void(0)" onclick="photoOpenActor(this.dataset.n)" data-n="${esc(n)}" style="color:#D8D5F5;text-decoration:underline;text-underline-offset:3px">${esc(n)}</a>`).join('、')}</div>`:''}`;
-  document.getElementById('pv-acts').innerHTML=isReadOnly?'':`<button type="button" onclick="photoOpenForm('${it.id}')" style="background:none;border:0;color:#C9C9D6;font-family:inherit;font-size:14px;cursor:pointer">編輯</button><button type="button" onclick="photoDel('${it.id}')" style="background:none;border:0;color:#F2A6A6;font-family:inherit;font-size:14px;cursor:pointer">刪除</button>`;
+  document.getElementById('pv-acts').innerHTML=isReadOnly?'':`<button type="button" onclick="photoToggleFav('${it.id}')" style="background:none;border:0;color:${it.favorite?'#F5B83D':'#C9C9D6'};font-family:inherit;font-size:14px;cursor:pointer">${it.favorite?'★ 取消最愛':'☆ 最愛'}</button><button type="button" onclick="photoOpenForm('${it.id}')" style="background:none;border:0;color:#C9C9D6;font-family:inherit;font-size:14px;cursor:pointer">編輯</button><button type="button" onclick="photoDel('${it.id}')" style="background:none;border:0;color:#F2A6A6;font-family:inherit;font-size:14px;cursor:pointer">刪除</button>`;
   const multi=n>1;document.getElementById('pv-prev').style.display=document.getElementById('pv-next').style.display=multi?'':'none';
 }
 (function(){
@@ -6343,7 +6359,7 @@ function photoRowHtml(d){
   const open=photoOpenIds.has(d.id)?' open':'';
   const sum=PHOTO_KINDS.filter(k=>cnt(k)).map(k=>k+' '+cnt(k)).join('・')||'還沒有';
   const tabs=PHOTO_KINDS.map(k=>`<button type="button" onclick="photoCardTab('${d.id}','${k}')" style="border:0;background:none;font-family:inherit;cursor:pointer;padding:7px 12px;font-size:13.5px;color:${tab===k?'#1A1A2E':'#6B6B80'};font-weight:${tab===k?700:400};border-bottom:2px solid ${tab===k?'#1A1A2E':'transparent'};margin-bottom:-1px;white-space:nowrap">${k} ${cnt(k)}</button>`).join('');
-  const list=mine.filter(x=>x.kind===tab).sort((a,b)=>(b.addedAt||0)-(a.addedAt||0));
+  const list=mine.filter(x=>x.kind===tab).sort(photoSortFn);
   const ref=photoIdsRef(list);
   const strip=list.map((x,i)=>photoTile(x,ref,i,true)).join('');
   return `<details id="photo-row" data-mid="${esc(d.id)}"${open} ontoggle="this.open?photoOpenIds.add('${d.id}'):photoOpenIds.delete('${d.id}')" style="margin:-.2rem 0 1rem;border:1px solid #E6E6F0;border-radius:14px;background:#FAFAFD">
