@@ -5703,7 +5703,7 @@ function openCollection(pre){
   if(location.hash!=='#collection'){try{history.pushState(null,'','#collection')}catch(e){}}
   if(pre&&pre.add){ownOpenForm(null,pre.add);collRenderForm()}
 }
-function castList(str){return String(str||'').split(/[、,，\/\n]+/).map(x=>x.trim()).filter(Boolean)}
+function castList(str){return String(str||'').split(/[、,，\/\s]+/).map(x=>x.trim()).filter(Boolean)}
 function dvdRecHtml(it,b,showTitle,g){
   const ro=isReadOnly;
   const tag=(txt,fn,style)=>ro?`<span class="coll-tag" style="${style}">${txt}</span>`:`<button type="button" class="coll-tag" onclick="event.preventDefault();${fn}" style="${style}">${txt}</button>`;
