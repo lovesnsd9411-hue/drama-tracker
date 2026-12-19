@@ -149,6 +149,11 @@ input,select,textarea,button{font-family:inherit}
 .sw-dark .sw.on .sw-cb i{color:#fff}
 .sw-dark .sw-u,.sw-dark .sw-ro{color:#E4E4EE}
 .bk-swap{grid-column:1/-1}
+.sw-row{display:flex;gap:10px;align-items:flex-start;padding:10px 2px;border-bottom:1px solid #EEEEF3}
+.sw-th{width:46px;aspect-ratio:2/3;flex:0 0 auto;border-radius:5px;overflow:hidden;background:#fff;border:1px solid #E4E4EC;cursor:pointer}
+.sw-th img{width:100%;height:100%;object-fit:contain;display:block}
+.sw-main{flex:1;min-width:0;font-size:14px}
+.sw-tag{font-size:11px;font-weight:700;background:#EEEEF2;color:#4A4A5E;border-radius:5px;padding:1px 7px;margin-right:2px;white-space:nowrap}
 #coll-body .coll-swap{padding:4px 0 2px}
 .ph-star{position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;background:#fff;border:1px solid #EFEFF5;color:#bbb;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .ph-star.on{color:#F59E0B;border-color:#F5D9A8}
@@ -5654,6 +5659,24 @@ function ownGroups(items){
 
 // ── 一列品項（列表和卡片共用）──
 // ── 可交換（每個收藏都能直接勾，不用進編輯）──
+function swapAll(){
+  const out=[];
+  ownedList.forEach(it=>{if(it.swap){const mt=ownMeta(it);out.push({t:'own',it,tag:it.kind==='dvd'?'DVD':'OST',mt:{m:mt.m,title:mt.title,sub:[mt.year,mt.season].filter(Boolean).join(' ')}})}});
+  photoList.forEach(it=>{if(it.swap){const mt=photoMeta(it);out.push({t:'photo',it,tag:it.kind||'紙片',mt:{m:mt.m,title:mt.title,sub:mt.season}})}});
+  bookList.forEach(it=>{if(it.swap){const mt=bookMeta(it);out.push({t:'book',it,tag:it.kind||'書籍',mt:{m:mt.m,title:mt.title,sub:[mt.year,mt.season].filter(Boolean).join(' ')}})}});
+  const ord={own:0,photo:1,book:2};
+  return out.sort((a,b)=>ord[a.t]-ord[b.t]||String(a.mt.title).localeCompare(String(b.mt.title),'zh-Hant'));
+}
+function renderSwapTab(){
+  const box=document.getElementById('swap-body');if(!box) return;
+  const list=swapAll();
+  if(!list.length){box.innerHTML='<p style="font-size:13px;color:#aaa;text-align:center;padding:2rem 0">還沒有標記可交換的東西。在 OST、DVD、紙片、書籍上勾「可交換」就會出現在這裡。</p>';return}
+  const ids=photoIdsRef(list.filter(x=>x.t==='photo').map(x=>x.it));
+  let pi=0;
+  box.innerHTML=`<div style="font-size:13px;color:#5F5F75;margin-bottom:.5rem">共 ${list.length} 項</div>`+list.map(x=>{
+    const thumb=x.t==='photo'?`<div class="sw-th" onclick="photoViewOpen('${ids}',${pi++})" role="button"><img src="${esc(safeUrl(x.it.url))}" alt="" loading="lazy"></div>`:'';
+    return `<div class="sw-row">${thumb}<div class="sw-main"><div><span class="sw-tag">${esc(x.tag)}</span> <span style="font-weight:700">${photoTitleLink({m:x.mt.m,title:x.mt.title})}</span> <span style="color:#555;font-size:13px">${esc(x.mt.sub)}</span></div>${x.it.note?`<div class="coll-note" style="margin:3px 0 0">${esc(x.it.note)}</div>`:''}<div style="margin-top:5px">${swapHtml(x.t,x.it)}</div></div></div>`}).join('');
+}
 function swapList(t){return t==='photo'?photoList:t==='book'?bookList:ownedList}
 function swapHtml(t,it){
   const unit=t==='photo'?'張':t==='book'?'本':'份';
@@ -5673,6 +5696,8 @@ function swapQty(t,id,v){
   it.swapQty=String(v||'').trim();save();
 }
 function swapRefresh(t){
+  try{collRefreshTop()}catch(e){}
+  if(collTab==='swap'&&document.getElementById('swap-body')) renderSwapTab();
   if(t==='own') ownRefresh();
   else if(t==='book'){renderBooks();cardRefresh()}
   else {const v=document.getElementById('photo-viewer');if(v&&v.style.display==='flex') photoViewRender()}
@@ -5807,7 +5832,7 @@ function collShowToggle(el){el.classList.toggle('open');if(collQuery.trim())retu
 function collTopTabs(){
   const nOst=ownedList.filter(x=>x.kind!=='dvd').length,nDvd=ownedList.length-nOst;
   const t=(k,l,n)=>`<button type="button" onclick="collSetTab('${k}')" style="border:0;font-family:inherit;cursor:pointer;padding:8px 14px;font-size:14px;background:${collTab===k?'#1A1A2E':'#fff'};color:${collTab===k?'#fff':'#4A4A5E'};font-weight:${collTab===k?700:400}">${l} ${n}</button>`;
-  return `<div style="display:flex;border:1px solid #E1E1EA;border-radius:10px;overflow:hidden">${t('ost','OST',nOst)}${t('dvd','DVD',nDvd)}${isGuestMode?'':t('photo','紙片收藏',photoList.length)+t('book','書籍',bookList.length)}</div>`;
+  return `<div style="display:flex;border:1px solid #E1E1EA;border-radius:10px;overflow:hidden">${t('ost','OST',nOst)}${t('dvd','DVD',nDvd)}${isGuestMode?'':t('photo','紙片收藏',photoList.length)+t('book','書籍',bookList.length)+t('swap','可交換',swapAll().length)}</div>`;
 }
 function renderCollection(listOnly){
   const body=document.getElementById('coll-body');if(!body) return;
@@ -5819,7 +5844,11 @@ function renderCollection(listOnly){
     body.innerHTML=`<div style="margin-bottom:.7rem">${collTopTabs()}</div><div id="book-body"></div>`;
     renderBooks();return;
   }
-  if(collTab==='photo'||collTab==='book') collTab='ost';
+  if(collTab==='swap'&&!isGuestMode){
+    body.innerHTML=`<div style="margin-bottom:.7rem">${collTopTabs()}</div><div id="swap-body"></div>`;
+    renderSwapTab();return;
+  }
+  if(collTab==='photo'||collTab==='book'||collTab==='swap') collTab='ost';
   if(ownDropNames()) save();
   if(!['all','physical','digital','pending','have','none','unreleased'].includes(collFilter)) collFilter='all';
   const tabAll=ownedList.filter(x=>(x.kind==='dvd'?'dvd':'ost')===collTab);
@@ -6411,7 +6440,7 @@ function photoRowHtml(d){
   </details>`;
 }
 function photoCardTab(id,k){photoCardTabs[id]=k;cardRefresh()}
-function collRefreshTop(){const e=document.querySelector('#coll-body > div');if(e&&e.firstElementChild&&(collTab==='photo'||collTab==='book')) e.innerHTML=collTopTabs()}
+function collRefreshTop(){const e=document.querySelector('#coll-body > div');if(e&&e.firstElementChild&&(collTab==='photo'||collTab==='book'||collTab==='swap')) e.innerHTML=collTopTabs()}
 function cardRefresh(){const el=document.getElementById('owned-row');if(el){const d=db.find(x=>x.id===el.dataset.mid);if(d) el.outerHTML=ownedRowHtml(d)}}
 
 // ===== 書籍收藏（只有文字表格）=====
