@@ -142,7 +142,7 @@ input,select,textarea,button{font-family:inherit}
 .sw.on .sw-cb{border-color:#3C3489;color:#3C3489;background:#F3F2FC;font-weight:700}
 .sw.on .sw-cb i{color:#3C3489}
 .sw-line{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap}
-.sw-q{width:62px;padding:5px 8px;border:1px solid #CFCFE0;border-radius:8px;font-size:14px;font-family:inherit;min-height:32px;box-sizing:border-box}
+.sw-q{width:46px;padding:3px 6px;border:1px solid #CFCFE0;border-radius:7px;font-size:13px;font-family:inherit;min-height:26px;box-sizing:border-box;text-align:center}
 .sw-u,.sw-ro{font-size:13px;color:#4A4A5E}
 .sw-dark .sw-cb{background:transparent;border-color:#6B6B80;color:#E4E4EE}
 .sw-dark .sw-cb i{color:#C9C9D6}
@@ -5722,10 +5722,8 @@ function swapHtml(t,it){
   const unit=t==='photo'?'張':t==='book'?'本':'份';
   const on=!!it.swap,q=esc(it.swapQty||'');
   const fixed1=(t==='photo'&&it.kind==='拍立得');
-  const cn=parseInt(it.count,10)>0?String(parseInt(it.count,10)):'';
-  const cnt=isReadOnly?(parseInt(it.count,10)>1?`<span class="sw-ro">持有 ${cn} ${unit}</span>`:''):`<span class="sw sw-own"><span class="sw-u">持有</span><input type="number" inputmode="numeric" min="1" class="sw-q" value="${cn}" placeholder="1" aria-label="持有數量" onclick="event.stopPropagation()" onchange="swapCount('${t}','${it.id}',this.value)"><span class="sw-u">${unit}</span></span>`;
-  if(isReadOnly) return cnt+(on?`<span class="sw on"><span class="sw-cb"><i class="ti ti-square-check-filled"></i> 可交換</span>${q?`<span class="sw-ro">${q} ${unit}</span>`:''}</span>`:'');
-  return `<span class="sw-line">${cnt}<span class="sw${on?' on':''}"><button type="button" class="sw-cb" role="checkbox" aria-checked="${on}" onclick="event.stopPropagation();swapToggle('${t}','${it.id}')"><i class="ti ti-square${on?'-check-filled':''}"></i> 可交換</button>${on&&fixed1?`<span class="sw-u">1 張</span>`:on?`<input type="number" inputmode="numeric" min="0" class="sw-q" value="${q}" placeholder="數量" aria-label="可交換數量" onclick="event.stopPropagation()" onchange="swapQty('${t}','${it.id}',this.value)"><span class="sw-u">${unit}</span>`:''}</span></span>`;
+  if(isReadOnly) return (on?`<span class="sw on"><span class="sw-cb"><i class="ti ti-square-check-filled"></i> 可交換</span>${q?`<span class="sw-ro">${q} ${unit}</span>`:''}</span>`:'');
+  return `<span class="sw-line"><span class="sw${on?' on':''}"><button type="button" class="sw-cb" role="checkbox" aria-checked="${on}" onclick="event.stopPropagation();swapToggle('${t}','${it.id}')"><i class="ti ti-square${on?'-check-filled':''}"></i> 可交換</button>${on&&fixed1?`<span class="sw-u">1 張</span>`:on?`<input type="number" inputmode="numeric" min="0" class="sw-q" value="${q}" placeholder="數量" aria-label="可交換數量" onclick="event.stopPropagation()" onchange="swapQty('${t}','${it.id}',this.value)"><span class="sw-u">${unit}</span>`:''}</span></span>`;
 }
 function swapCount(t,id,v){
   if(isReadOnly) return;
@@ -5996,14 +5994,14 @@ function openCollectionShare(){
 }
 
 // ── 新增／編輯一個品項 ──
-function ownDraftOf(p){return {title:'',year:'',season:'',seasonId:'',kind:'ost',rec:'live',status:'have',format:'physical',name:'',how:'',url:'',note:'',grp:'',cast:'',musicalId:null,...p}}
+function ownDraftOf(p){return {title:'',year:'',season:'',seasonId:'',kind:'ost',rec:'live',status:'have',format:'physical',name:'',how:'',url:'',note:'',count:'',grp:'',cast:'',musicalId:null,...p}}
 function ownOpenForm(id,pre){
   if(isReadOnly) return;
   collEditId=id||null;
   if(id){
     const it=ownedList.find(x=>x.id===id);if(!it) return;
     const mt=ownMeta(it);
-    collDraft=ownDraftOf({title:mt.title,year:mt.year,season:mt.season,seasonId:it.seasonId||'',kind:it.kind,rec:it.rec,status:it.status,format:it.format,name:it.name,how:it.how,url:it.url,note:it.note,grp:it.grp||'',cast:it.cast||'',musicalId:it.musicalId||null});
+    collDraft=ownDraftOf({title:mt.title,year:mt.year,season:mt.season,seasonId:it.seasonId||'',kind:it.kind,rec:it.rec,status:it.status,format:it.format,name:it.name,how:it.how,url:it.url,note:it.note,count:it.count||'',grp:it.grp||'',cast:it.cast||'',musicalId:it.musicalId||null});
   }else{
     const p=pre||{};
     const m=p.musicalId?db.find(d=>d.id===p.musicalId):null;
@@ -6153,6 +6151,7 @@ function collFormHtml(){
     ${lab('擁有狀態',seg('status',[['have','持有',STATUS_STYLE.have],['pending','未領（確定有、還沒領）',STATUS_STYLE.pending],['none','無（有發行、我沒有）',STATUS_STYLE.none],['unreleased','✕ 未發行（製作社沒出）',STATUS_STYLE.unreleased]]))}
     ${lab('形式',seg('format',[['physical','實體',FORMAT_STYLE.physical],['digital','數位',FORMAT_STYLE.digital]]))}
     <div style="display:flex;gap:10px"><div style="flex:1">${lab('取得方式',`<select onchange="collDraftSet('how',this.value)" style="padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit"><option value="">請選擇</option>${(HOW_OPTS.includes(d.how)||!d.how?HOW_OPTS:HOW_OPTS.concat([d.how])).map(h=>`<option value="${esc(h)}" ${d.how===h?'selected':''}>${esc(h)}</option>`).join('')}</select>`)}</div><div style="flex:2">${d.kind==='dvd'?lab('卡司與連結','<div style="font-size:12.5px;color:#6B6B80;padding:10px 0">DVD 的卡司和連結，請存好後在列表點開那一筆，用「新增卡司」填。</div>'):lab('連結（點了直接跳過去）',inp('url','https://'))}</div></div>
+    ${lab('持有張數（空白 = 1；2 以上會出現在「複數」）',`<input type="number" inputmode="numeric" min="1" value="${esc(d.count||'')}" oninput="collDraftSet('count',this.value)" style="width:90px;padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit" autocomplete="off">`)}
     ${lab('備註（例如 찬존자場、迷你版）',`<textarea rows="2" oninput="collDraftSet('note',this.value)" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit">${esc(d.note||'')}</textarea>`)}
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="icon-btn" onclick="collCloseForm()">取消</button><button class="btn-primary" onclick="collSave()">儲存</button></div>
   </div>`;
@@ -6169,7 +6168,7 @@ function collSave(){
   const d=collDraft;
   if(!(d.title||'').trim()){alert('請輸入劇名');return}
   const m=d.musicalId?db.find(x=>x.id===d.musicalId):null;
-  const data={kind:d.kind,rec:d.rec,status:d.status,format:d.format,name:'',how:(d.how||'').trim(),url:d.kind==='dvd'?'':safeUrl(d.url),note:(d.note||'').trim(),year:(d.year||'').trim(),season:(d.season||'').trim(),
+  const data={kind:d.kind,rec:d.rec,status:d.status,format:d.format,name:'',how:(d.how||'').trim(),url:d.kind==='dvd'?'':safeUrl(d.url),note:(d.note||'').trim(),count:(parseInt(d.count,10)>1?String(parseInt(d.count,10)):''),year:(d.year||'').trim(),season:(d.season||'').trim(),
     title:m?m.name:(d.title||'').trim(),orig:m?(m.orig||''):'',musicalId:m?m.id:null,seasonId:m?(d.seasonId||''):null};
   if(collEditId){
     const i=ownedList.findIndex(x=>x.id===collEditId);
@@ -6406,6 +6405,7 @@ function photoRenderForm(){
     ${lab('類別',`<div style="display:flex;gap:6px;flex-wrap:wrap">${PHOTO_KINDS.map(k=>chip(d.kind===k,k,`photoDraft.kind='${k}';photoRenderForm()`)).join('')}</div>`)}
     ${lab('取得方式',`<div style="display:flex;gap:6px;flex-wrap:wrap">${hows.map(h=>chip(d.how===h,h,`photoDraft.how=photoDraft.how==='${jsStr(h)}'?'':'${jsStr(h)}';photoRenderForm()`)).join('')}</div><input type="text" value="${esc(hows.includes(d.how)?'':d.how)}" placeholder="或自己填（填過的下次會變成選項）" oninput="photoDraft.how=this.value.trim()" style="${inpS}" autocomplete="off">`)}
     ${d.kind==='拍立得'?lab('拍立得狀態',`<div style="display:flex;gap:18px;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer"><input type="checkbox" ${d.pub?'checked':''} onchange="photoDraft.pub=this.checked" style="width:18px;height:18px"> 公開過</label></div>`):''}
+    ${lab('持有張數（空白 = 1；2 以上會出現在「複數」）',`<input type="number" inputmode="numeric" min="1" value="${esc(d.count||'')}" oninput="photoDraft.count=this.value" style="width:90px;padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit" autocomplete="off">`)}
     ${lab('備註（例如有兩張、其中一張是簽名版）',`<textarea rows="2" oninput="photoDraft.note=this.value" style="${inpS};resize:vertical;font-family:inherit" autocomplete="off">${esc(d.note||'')}</textarea>`)}
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="icon-btn" onclick="photoCloseForm()">取消</button><button class="btn-primary" onclick="photoSave()">儲存</button></div>
   </div>`;
@@ -6460,7 +6460,7 @@ function photoSave(){
   const d=photoDraft;
   if(!d.url){alert('請先選一張圖片');return}
   const m=d.musicalId?db.find(x=>x.id===d.musicalId):null;
-  const data={url:d.url,musicalId:d.musicalId||null,seasonId:m?(d.seasonId||null):null,title:m?'':(d.title||'').trim(),season:m?'':(d.season||'').trim(),kind:d.kind||'拍立得',how:(d.how||'').trim(),note:(d.note||'').trim(),pub:(d.kind==='拍立得'&&!!d.pub),cast:(d.cast||[]).slice()};
+  const data={url:d.url,musicalId:d.musicalId||null,seasonId:m?(d.seasonId||null):null,title:m?'':(d.title||'').trim(),season:m?'':(d.season||'').trim(),kind:d.kind||'拍立得',how:(d.how||'').trim(),note:(d.note||'').trim(),count:(parseInt(d.count,10)>1?String(parseInt(d.count,10)):''),pub:(d.kind==='拍立得'&&!!d.pub),cast:(d.cast||[]).slice()};
   if(!m&&!data.title){alert('請選一部音樂劇，或填劇名');return}
   if(photoEditId){const i=photoList.findIndex(x=>x.id===photoEditId);if(i>=0) photoList[i]={...photoList[i],...data}}
   else photoList.push({id:uid(),addedAt:Date.now(),...data});
@@ -6559,6 +6559,7 @@ function bookRenderForm(){
     <div style="display:flex;gap:8px"><div style="flex:1">${lab('年度',`<input type="text" id="book-year" value="${esc(d.year)}" placeholder="2026" oninput="bookDraft.year=this.value" style="${inpS}" autocomplete="off">`)}</div><div style="flex:1">${lab('季度',`<input type="text" id="book-season" value="${esc(d.season)}" placeholder="앵콜" oninput="bookDraft.season=this.value" style="${inpS}" autocomplete="off">`)}</div></div>
     ${lab('類別',`<div style="display:flex;gap:6px;flex-wrap:wrap">${BOOK_KINDS.map(k=>chip(d.kind===k,k,`bookDraft.kind='${k}';bookRenderForm()`)).join('')}</div>`)}
     ${lab('取得方式',`<div style="display:flex;gap:6px;flex-wrap:wrap">${hows.map(h=>chip(d.how===h,h,`bookDraft.how=bookDraft.how==='${jsStr(h)}'?'':'${jsStr(h)}';bookRenderForm()`)).join('')}</div><input type="text" value="${esc(hows.includes(d.how)?'':d.how)}" placeholder="或自己填" oninput="bookDraft.how=this.value.trim()" style="${inpS}" autocomplete="off">`)}
+    ${lab('持有張數（空白 = 1；2 以上會出現在「複數」）',`<input type="number" inputmode="numeric" min="1" value="${esc(d.count||'')}" oninput="bookDraft.count=this.value" style="width:90px;padding:10px 12px;border:1px solid #DCDCEA;border-radius:10px;font-size:14px;font-family:inherit" autocomplete="off">`)}
     ${lab('備註（選填）',`<input type="text" value="${esc(d.note||'')}" oninput="bookDraft.note=this.value" style="${inpS}" autocomplete="off">`)}
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="icon-btn" onclick="bookCloseForm()">取消</button><button class="btn-primary" onclick="bookSave()">儲存</button></div>
   </div>`;
@@ -6582,7 +6583,7 @@ function bookCloseForm(){closeModal('book-form-modal');bookDraft=null;bookEditId
 function bookSave(){
   if(isReadOnly||!bookDraft) return;
   const d=bookDraft,m=d.musicalId?db.find(x=>x.id===d.musicalId):null;
-  const data={musicalId:d.musicalId||null,seasonId:m?(d.seasonId||null):null,title:m?'':(d.title||'').trim(),year:(d.year||'').trim(),season:(d.season||'').trim(),kind:d.kind||'節目冊',how:(d.how||'').trim(),note:(d.note||'').trim()};
+  const data={musicalId:d.musicalId||null,seasonId:m?(d.seasonId||null):null,title:m?'':(d.title||'').trim(),year:(d.year||'').trim(),season:(d.season||'').trim(),kind:d.kind||'節目冊',how:(d.how||'').trim(),note:(d.note||'').trim(),count:(parseInt(d.count,10)>1?String(parseInt(d.count,10)):'')};
   if(!m&&!data.title){alert('請選一部音樂劇，或填劇名');return}
   if(bookEditId){const i=bookList.findIndex(x=>x.id===bookEditId);if(i>=0) bookList[i]={...bookList[i],...data}}
   else bookList.push({id:uid(),addedAt:Date.now(),...data});
