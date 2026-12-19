@@ -130,10 +130,14 @@ input,select,textarea,button{font-family:inherit}
 /* 全螢幕頁面共用樣式（人物總表頁面使用）：預設隱藏，加上 .open 才顯示（用 hash 路由控制） */
 .actor-page{display:none;position:fixed;inset:0;background:#fff;z-index:999;overflow-y:auto}
 .actor-page.open{display:block}
-.bk-row{display:grid;grid-template-columns:minmax(0,1.5fr) 74px 60px auto auto auto;gap:8px;align-items:center;padding:10px 2px;border-bottom:1px solid #EEEEF3;font-size:13.5px}
-.bk-row.c{grid-template-columns:74px 60px auto auto 1fr;padding:6px 2px}
+.bk-title{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:nowrap}
+.bk-tn{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+.bk-title .sw{flex:0 0 auto;white-space:nowrap}
+.bk-row .coll-tag{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;justify-self:start;box-sizing:border-box}
+.bk-row{display:grid;grid-template-columns:minmax(0,1fr) 74px 70px 66px 66px 64px;gap:8px;align-items:center;padding:10px 2px;border-bottom:1px solid #EEEEF3;font-size:13.5px}
+.bk-row.c{grid-template-columns:74px 60px 66px 66px 1fr;padding:6px 2px}
 .bk-head{font-size:12px;color:#6B6B80;border-bottom:1px solid #E4E4EC}
-@media(max-width:520px){.bk-row{grid-template-columns:minmax(0,1fr) 58px 44px auto auto auto;gap:5px;font-size:12.5px}}
+@media(max-width:520px){.bk-row{grid-template-columns:minmax(0,1fr) 40px 36px 50px 42px 52px;gap:4px;font-size:12.5px}.bk-row .coll-tag{padding:3px 4px;font-size:11px}.bk-title{gap:4px}.bk-title .sw{gap:3px}.bk-title .sw-lb,.bk-title .sw-u{display:none}.bk-title .sw-cb{padding:0 4px;min-height:26px;min-width:28px;justify-content:center}.bk-title .sw-q{width:34px;padding:3px 2px}}
 .ph-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:18px 12px}
 .ph-tile{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
 .sw{display:inline-flex;align-items:center;gap:6px;font-size:13px}
@@ -5674,7 +5678,7 @@ function swapAll(mode){
   const ord={own:0,photo:1,book:2};
   return out.sort((a,b)=>ord[a.t]-ord[b.t]||String(a.mt.title).localeCompare(String(b.mt.title),'zh-Hant'));
 }
-var swapQuery='';
+var swapQuery='',swapKind='all';
 function swapTileHtml(x,ids,pi,mode){
   const it=x.it,m=x.mt.m;
   const q=mode==='multi'?String(swapCnt(it)):(it.swapQty||'1');
@@ -5693,6 +5697,7 @@ function swapTileHtml(x,ids,pi,mode){
 function swapGridHtml(mode){
   const q=swapQuery.trim().toLowerCase();
   let list=swapAll(mode);
+  if(swapKind!=='all') list=list.filter(x=>x.tag===swapKind);
   if(q) list=list.filter(x=>[x.mt.title,(x.mt.m&&x.mt.m.orig)||'',x.mt.sub,x.tag,x.it.note||''].join(' ').toLowerCase().includes(q));
   if(!list.length) return `<p style="font-size:13px;color:#aaa;text-align:center;padding:2rem 0">${swapAll(mode).length?'沒有符合的項目':(mode==='multi'?'還沒有複數的東西。在 OST、DVD、紙片、書籍上把「持有」張數填成 2 以上就會出現在這裡。':'還沒有標記可交換的東西。在 OST、DVD、紙片、書籍上勾「可交換」就會出現在這裡。')}</p>`;
   const ids=photoIdsRef(list.filter(x=>x.t==='photo').map(x=>x.it));
@@ -5704,7 +5709,13 @@ function renderSwapTab(listOnly){
   const box=document.getElementById('swap-body');if(!box) return;
   const el=document.getElementById('swap-list');
   if(listOnly&&el){el.innerHTML=swapGridHtml(mode);return}
-  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem"><div style="font-size:13px;color:#5F5F75">共 ${swapAll(mode).length} 項</div></div><div style="margin-bottom:.9rem"><input type="text" aria-label="搜尋" placeholder="搜尋劇名…" value="${esc(swapQuery)}" oninput="swapQuery=this.value;renderSwapTab(true)" autocomplete="off" style="width:100%;box-sizing:border-box;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px"></div><div id="swap-list">${swapGridHtml(mode)}</div>`;
+  const all=swapAll(mode);
+  const order=['OST','DVD',...PHOTO_KINDS,...BOOK_KINDS];
+  const kinds=order.filter(k=>all.some(x=>x.tag===k));
+  all.forEach(x=>{if(!order.includes(x.tag)&&!kinds.includes(x.tag)) kinds.push(x.tag)});
+  if(swapKind!=='all'&&!kinds.includes(swapKind)) swapKind='all';
+  const chip=(k,l,n)=>{const on=swapKind===k;return `<button type="button" data-k="${esc(k)}" onclick="swapKind=this.dataset.k;renderSwapTab()" style="border:1px solid ${on?'#1A1A2E':'#E0E0EA'};font-family:inherit;cursor:pointer;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:${on?700:400};background:${on?'#1A1A2E':'#fff'};color:${on?'#fff':'#555'}">${esc(l)} ${n}</button>`};
+  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem"><div style="font-size:13px;color:#5F5F75">共 ${all.length} 項</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',all.length)}${kinds.map(k=>chip(k,k,all.filter(x=>x.tag===k).length)).join('')}</div><div style="margin-bottom:.9rem"><input type="text" aria-label="搜尋" placeholder="搜尋劇名…" value="${esc(swapQuery)}" oninput="swapQuery=this.value;renderSwapTab(true)" autocomplete="off" style="width:100%;box-sizing:border-box;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px"></div><div id="swap-list">${swapGridHtml(mode)}</div>`;
 }
 function swapPop(t,id){
   const it=swapList(t).find(x=>x.id===id);if(!it) return;
@@ -5723,7 +5734,7 @@ function swapHtml(t,it){
   const on=!!it.swap,q=esc(it.swapQty||(it.swap?'1':''));
   const fixed1=(t==='photo'&&it.kind==='拍立得');
   if(isReadOnly) return (on?`<span class="sw on"><span class="sw-cb"><i class="ti ti-square-check-filled"></i> 可交換</span>${q?`<span class="sw-ro">${q} ${unit}</span>`:''}</span>`:'');
-  return `<span class="sw-line"><span class="sw${on?' on':''}"><button type="button" class="sw-cb" role="checkbox" aria-checked="${on}" onclick="event.stopPropagation();swapToggle('${t}','${it.id}')"><i class="ti ti-square${on?'-check-filled':''}"></i> 可交換</button>${on&&fixed1?`<span class="sw-u">1 張</span>`:on?`<input type="number" inputmode="numeric" min="0" class="sw-q" value="${q}" placeholder="數量" aria-label="可交換數量" onclick="event.stopPropagation()" onchange="swapQty('${t}','${it.id}',this.value)"><span class="sw-u">${unit}</span>`:''}</span></span>`;
+  return `<span class="sw-line"><span class="sw${on?' on':''}"><button type="button" class="sw-cb" role="checkbox" aria-checked="${on}" onclick="event.stopPropagation();swapToggle('${t}','${it.id}')"><i class="ti ti-square${on?'-check-filled':''}"></i><span class="sw-lb"> 可交換</span></button>${on&&fixed1?`<span class="sw-u">1 張</span>`:on?`<input type="number" inputmode="numeric" min="0" class="sw-q" value="${q}" placeholder="數量" aria-label="可交換數量" onclick="event.stopPropagation()" onchange="swapQty('${t}','${it.id}',this.value)"><span class="sw-u">${unit}</span>`:''}</span></span>`;
 }
 function swapCount(t,id,v){
   if(isReadOnly) return;
@@ -5881,8 +5892,8 @@ function dvdShowHtml(g){
 function collShowToggle(el){el.classList.toggle('open');if(collQuery.trim())return;const k=el.dataset.key;if(el.classList.contains('open')) collOpenKeys.add(k);else collOpenKeys.delete(k)}
 function collTopTabs(){
   const nOst=ownedList.filter(x=>x.kind!=='dvd').length,nDvd=ownedList.length-nOst;
-  const t=(k,l,n)=>`<button type="button" onclick="collSetTab('${k}')" style="border:0;font-family:inherit;cursor:pointer;padding:8px 14px;font-size:14px;background:${collTab===k?'#1A1A2E':'#fff'};color:${collTab===k?'#fff':'#4A4A5E'};font-weight:${collTab===k?700:400}">${l} ${n}</button>`;
-  return `<div style="display:flex;border:1px solid #E1E1EA;border-radius:10px;overflow:hidden">${t('ost','OST',nOst)}${t('dvd','DVD',nDvd)}${isGuestMode?'':t('photo','紙片收藏',photoList.length)+t('book','書籍',bookList.length)+t('swap','可交換',swapAll('swap').length)+t('multi','複數',swapAll('multi').length)}</div>`;
+  const t=(k,l,n)=>`<button type="button" onclick="collSetTab('${k}')" style="border:0;font-family:inherit;cursor:pointer;padding:8px 12px;font-size:14px;white-space:nowrap;flex:0 0 auto;background:${collTab===k?'#1A1A2E':'#fff'};color:${collTab===k?'#fff':'#4A4A5E'};font-weight:${collTab===k?700:400}">${l} ${n}</button>`;
+  return `<div style="display:flex;border:1px solid #E1E1EA;border-radius:10px;overflow-x:auto;scrollbar-width:none">${t('ost','OST',nOst)}${t('dvd','DVD',nDvd)}${isGuestMode?'':t('photo','紙片收藏',photoList.length)+t('book','書籍',bookList.length)+t('swap','可交換',swapAll('swap').length)+t('multi','複數',swapAll('multi').length)}</div>`;
 }
 function renderCollection(listOnly){
   const body=document.getElementById('coll-body');if(!body) return;
@@ -6507,10 +6518,10 @@ function bookMeta(it){
 function bookYearNum(it){return parseInt(bookMeta(it).year)||0}
 function bookRowHtml(it,compact){
   const mt=bookMeta(it);
-  const title=compact?'':`<span style="font-weight:700;min-width:0">${photoTitleLink(mt)}</span>`;
+  const title=compact?'':`<span class="bk-title"><span class="bk-tn">${photoTitleLink(mt)}</span>${swapHtml('book',it)}</span>`;
   const tag=(t,st)=>`<span class="coll-tag" style="cursor:default;${st}">${esc(t)}</span>`;
   const acts=isReadOnly?'':`<span class="coll-acts"><button class="coll-plain" onclick="bookOpenForm('${it.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button><button class="coll-plain" onclick="bookDel('${it.id}')" aria-label="刪除" title="刪除" style="color:#B91C1C"><i class="ti ti-trash"></i></button></span>`;
-  return `<div class="bk-row${compact?' c':''}">${title}<b style="white-space:nowrap">${esc(mt.year||'年度未填')}</b><span style="color:#555">${esc(mt.season)}</span>${tag(it.kind||'',STATUS_STYLE.have.replace(/background:[^;]+/,'background:#EEEEF2').replace(/color:[^;]+/,'color:#4A4A5E'))}${it.how?tag(it.how,'background:#F1F1F5;color:#555'):'<span></span>'}${acts}<div class="bk-swap">${swapHtml('book',it)}</div></div>`;
+  return `<div class="bk-row${compact?' c':''}">${title}<b style="white-space:nowrap">${esc(mt.year||'年度未填')}</b><span style="color:#555">${esc(mt.season)}</span>${tag(it.kind||'',STATUS_STYLE.have.replace(/background:[^;]+/,'background:#EEEEF2').replace(/color:[^;]+/,'color:#4A4A5E'))}${it.how?tag(it.how,'background:#F1F1F5;color:#555'):'<span></span>'}${acts}${compact?`<div class="bk-swap">${swapHtml('book',it)}</div>`:''}</div>`;
 }
 function renderBooks(listOnly){
   const body=document.getElementById('book-body');if(!body) return;
