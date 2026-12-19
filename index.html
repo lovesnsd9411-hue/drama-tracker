@@ -5677,7 +5677,7 @@ function swapAll(mode){
 var swapQuery='';
 function swapTileHtml(x,ids,pi,mode){
   const it=x.it,m=x.mt.m;
-  const q=mode==='multi'?String(swapCnt(it)):(it.swapQty||((x.t==='photo'&&it.kind==='拍立得')?'1':''));
+  const q=mode==='multi'?String(swapCnt(it)):(it.swapQty||'1');
   const kcls=x.t==='own'?(it.kind==='dvd'?'k-d':'k-o'):x.t==='book'?'k-b':'k-p';
   let img,click;
   if(x.t==='photo'){
@@ -5720,7 +5720,7 @@ function swapPopClose(){const d=document.getElementById('swap-pop');if(d) d.remo
 function swapList(t){return t==='photo'?photoList:t==='book'?bookList:ownedList}
 function swapHtml(t,it){
   const unit=t==='photo'?'張':t==='book'?'本':'份';
-  const on=!!it.swap,q=esc(it.swapQty||'');
+  const on=!!it.swap,q=esc(it.swapQty||(it.swap?'1':''));
   const fixed1=(t==='photo'&&it.kind==='拍立得');
   if(isReadOnly) return (on?`<span class="sw on"><span class="sw-cb"><i class="ti ti-square-check-filled"></i> 可交換</span>${q?`<span class="sw-ro">${q} ${unit}</span>`:''}</span>`:'');
   return `<span class="sw-line"><span class="sw${on?' on':''}"><button type="button" class="sw-cb" role="checkbox" aria-checked="${on}" onclick="event.stopPropagation();swapToggle('${t}','${it.id}')"><i class="ti ti-square${on?'-check-filled':''}"></i> 可交換</button>${on&&fixed1?`<span class="sw-u">1 張</span>`:on?`<input type="number" inputmode="numeric" min="0" class="sw-q" value="${q}" placeholder="數量" aria-label="可交換數量" onclick="event.stopPropagation()" onchange="swapQty('${t}','${it.id}',this.value)"><span class="sw-u">${unit}</span>`:''}</span></span>`;
@@ -5734,7 +5734,7 @@ function swapCount(t,id,v){
 function swapToggle(t,id){
   if(isReadOnly) return;
   const it=swapList(t).find(x=>x.id===id);if(!it) return;
-  it.swap=!it.swap;it.swapQty=(it.swap&&t==='photo'&&it.kind==='拍立得')?'1':'';
+  it.swap=!it.swap;it.swapQty=it.swap?'1':'';
   save();
   const w=document.getElementById('swap-pop-w');if(w){if(it.swap) w.innerHTML=swapHtml(t,it);else{swapPopClose();return}}
   swapRefresh(t);
@@ -5742,7 +5742,7 @@ function swapToggle(t,id){
 function swapQty(t,id,v){
   if(isReadOnly) return;
   const it=swapList(t).find(x=>x.id===id);if(!it) return;
-  it.swapQty=String(v||'').trim();save();
+  it.swapQty=String(v||'').trim()||'1';save();
 }
 function swapRefresh(t){
   try{collRefreshTop()}catch(e){}
