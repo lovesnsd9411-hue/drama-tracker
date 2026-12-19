@@ -136,6 +136,20 @@ input,select,textarea,button{font-family:inherit}
 @media(max-width:520px){.bk-row{grid-template-columns:minmax(0,1fr) 58px 44px auto auto auto;gap:5px;font-size:12.5px}}
 .ph-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:18px 12px}
 .ph-tile{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
+.sw{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.sw-cb{display:inline-flex;align-items:center;gap:5px;border:1px solid #DCDCEA;background:#fff;color:#5F5F75;border-radius:8px;padding:5px 11px;font-size:13px;font-family:inherit;cursor:pointer;min-height:32px}
+.sw-cb i{font-size:18px;color:#9A9AB0}
+.sw.on .sw-cb{border-color:#3C3489;color:#3C3489;background:#F3F2FC;font-weight:700}
+.sw.on .sw-cb i{color:#3C3489}
+.sw-q{width:62px;padding:5px 8px;border:1px solid #CFCFE0;border-radius:8px;font-size:14px;font-family:inherit;min-height:32px;box-sizing:border-box}
+.sw-u,.sw-ro{font-size:13px;color:#4A4A5E}
+.sw-dark .sw-cb{background:transparent;border-color:#6B6B80;color:#E4E4EE}
+.sw-dark .sw-cb i{color:#C9C9D6}
+.sw-dark .sw.on .sw-cb{background:#3C3489;border-color:#B7B2E8;color:#fff}
+.sw-dark .sw.on .sw-cb i{color:#fff}
+.sw-dark .sw-u,.sw-dark .sw-ro{color:#E4E4EE}
+.bk-swap{grid-column:1/-1}
+#coll-body .coll-swap{padding:4px 0 2px}
 .ph-star{position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;background:#fff;border:1px solid #EFEFF5;color:#bbb;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .ph-star.on{color:#F59E0B;border-color:#F5D9A8}
 .ph-tile.sm .ph-star{width:20px;height:20px;font-size:10px;top:3px;right:3px}
@@ -5639,6 +5653,30 @@ function ownGroups(items){
 }
 
 // ── 一列品項（列表和卡片共用）──
+// ── 可交換（每個收藏都能直接勾，不用進編輯）──
+function swapList(t){return t==='photo'?photoList:t==='book'?bookList:ownedList}
+function swapHtml(t,it){
+  const unit=t==='photo'?'張':t==='book'?'本':'份';
+  const on=!!it.swap,q=esc(it.swapQty||'');
+  if(isReadOnly) return on?`<span class="sw on"><span class="sw-cb"><i class="ti ti-square-check-filled"></i> 可交換</span>${q?`<span class="sw-ro">${q} ${unit}</span>`:''}</span>`:'';
+  return `<span class="sw${on?' on':''}"><button type="button" class="sw-cb" role="checkbox" aria-checked="${on}" onclick="event.stopPropagation();swapToggle('${t}','${it.id}')"><i class="ti ti-square${on?'-check-filled':''}"></i> 可交換</button>${on?`<input type="number" inputmode="numeric" min="0" class="sw-q" value="${q}" placeholder="數量" aria-label="可交換數量" onclick="event.stopPropagation()" onchange="swapQty('${t}','${it.id}',this.value)"><span class="sw-u">${unit}</span>`:''}</span>`;
+}
+function swapToggle(t,id){
+  if(isReadOnly) return;
+  const it=swapList(t).find(x=>x.id===id);if(!it) return;
+  it.swap=!it.swap;if(!it.swap) it.swapQty='';
+  save();swapRefresh(t);
+}
+function swapQty(t,id,v){
+  if(isReadOnly) return;
+  const it=swapList(t).find(x=>x.id===id);if(!it) return;
+  it.swapQty=String(v||'').trim();save();
+}
+function swapRefresh(t){
+  if(t==='own') ownRefresh();
+  else if(t==='book'){renderBooks();cardRefresh()}
+  else {const v=document.getElementById('photo-viewer');if(v&&v.style.display==='flex') photoViewRender()}
+}
 function ownItemHtml(it,compact){
   const ro=isReadOnly;
   const url=safeUrl(it.kind==='dvd'?ownVerFirstUrl(it):it.url);
@@ -5656,7 +5694,7 @@ function ownItemHtml(it,compact){
         ${chip(REC_STYLE[it.rec||'']||'',REC_LABEL[it.rec||''],`ownPickRec(event,'${it.id}')`)}
         ${chip(it.how?'background:#F1F0F8;color:#3A3A52':'background:#fff;color:#5F5F75;border:1px dashed #B8B8CC',it.how||'取得方式未填',`ownPickHow(event,'${it.id}')`)}
       </div>
-      ${it.kind==='dvd'?(it.versions||[]).map(v=>`<div style="font-size:${compact?'12px':'13px'};color:#3A3A52;margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center">${castChipsHtml(v.cast,'coll-cchip')}${verLinksHtml(v)}</div>`).join(''):''}${it.note?`<div style="font-size:${compact?'12px':'13px'};color:#3A3A52;margin-top:3px;white-space:pre-wrap;word-break:break-word">${esc(it.note)}</div>`:''}
+      ${it.kind==='dvd'?(it.versions||[]).map(v=>`<div style="font-size:${compact?'12px':'13px'};color:#3A3A52;margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center">${castChipsHtml(v.cast,'coll-cchip')}${verLinksHtml(v)}</div>`).join(''):''}${it.note?`<div style="font-size:${compact?'12px':'13px'};color:#3A3A52;margin-top:3px;white-space:pre-wrap;word-break:break-word">${esc(it.note)}</div>`:''}<div style="margin-top:4px">${swapHtml('own',it)}</div>
     </div>
     <div style="display:flex;flex-direction:${compact?'row':'column'};gap:4px;align-items:stretch">
       ${it.status==='have'?'':`<button type="button" ${ro?'disabled':''} onclick="ownPickStatus(event,'${it.id}')" title="點一下改：持有／未領／無" style="border:0;font-family:inherit;cursor:${ro?'default':'pointer'};padding:${compact?'2px 8px':'4px 11px'};border-radius:${compact?'6px':'8px'};font-size:${compact?'11px':'12.5px'};font-weight:700;white-space:nowrap;text-align:center;min-width:${compact?'34px':'48px'};${STATUS_STYLE[it.status||'']}">${statusLabel(it)}</button>`}
@@ -5670,7 +5708,7 @@ function ownRowHtml(it,b,first){
   const tag=(txt,fn,style)=>ro?`<span class="coll-tag" style="${style}">${txt}</span>`:`<button type="button" class="coll-tag" onclick="${fn}" style="${style}">${txt}</button>`;
   const cell=(inner)=>`<span class="coll-cell">${inner}</span>`;
   const howTag=tag(esc(it.how||'取得方式'),`ownPickHow(event,'${it.id}')`,it.how?'background:#F1F1F5;color:#555':'background:#fff;color:#aaa;border:1px dashed #CFCFDC');
-  return `<div class="coll-item${dvd?' dvd':''}"><div class="coll-item-main">${cell(`<b>${esc(b.year||'年度未填')}</b>`)}${cell(`<span style="color:#555">${esc(b.season||'')}</span>`)}${dvd?cell(it.grp?`<span style="color:#555">組別 ${esc(it.grp)}</span>`:''):''}${cell(tag(FORMAT_LABEL[it.format||'']||'形式',`ownPickFormat(event,'${it.id}')`,FORMAT_STYLE[it.format||'']))}${cell(tag(statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||'']))}${cell(howTag)}<span class="coll-acts">${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="開啟連結" title="${esc(url)}" style="color:#3C3489;font-size:17px;line-height:1"><i class="ti ti-link"></i></a>`:''}${ro?'':`${dvd?`<button class="coll-plain" onclick="ownDup('${it.id}')" aria-label="複製（換卡司和連結）" title="複製這一筆（只要改卡司和連結）"><i class="ti ti-copy"></i></button>`:''}<button class="coll-plain" onclick="ownEdit('${it.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button><button class="coll-plain" onclick="ownDel('${it.id}')" aria-label="刪除" title="刪除" style="color:#B91C1C"><i class="ti ti-trash"></i></button>`}</span></div>${dvd&&it.cast?`<div class="coll-note">卡司：${esc(it.cast)}</div>`:''}${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}</div>`;
+  return `<div class="coll-item${dvd?' dvd':''}"><div class="coll-item-main">${cell(`<b>${esc(b.year||'年度未填')}</b>`)}${cell(`<span style="color:#555">${esc(b.season||'')}</span>`)}${dvd?cell(it.grp?`<span style="color:#555">組別 ${esc(it.grp)}</span>`:''):''}${cell(tag(FORMAT_LABEL[it.format||'']||'形式',`ownPickFormat(event,'${it.id}')`,FORMAT_STYLE[it.format||'']))}${cell(tag(statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||'']))}${cell(howTag)}<span class="coll-acts">${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="開啟連結" title="${esc(url)}" style="color:#3C3489;font-size:17px;line-height:1"><i class="ti ti-link"></i></a>`:''}${ro?'':`${dvd?`<button class="coll-plain" onclick="ownDup('${it.id}')" aria-label="複製（換卡司和連結）" title="複製這一筆（只要改卡司和連結）"><i class="ti ti-copy"></i></button>`:''}<button class="coll-plain" onclick="ownEdit('${it.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button><button class="coll-plain" onclick="ownDel('${it.id}')" aria-label="刪除" title="刪除" style="color:#B91C1C"><i class="ti ti-trash"></i></button>`}</span></div>${dvd&&it.cast?`<div class="coll-note">卡司：${esc(it.cast)}</div>`:''}${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}<div class="coll-swap">${swapHtml('own',it)}</div></div>`;
 }
 function ownBlockHtml(b,first,compact){
   const yearTag=b.year?`<span style="font-size:12.5px;font-weight:700;color:#3C3489;background:#EEEDFE;border-radius:8px;padding:2px 10px">${esc(b.year)}</span>`:'<span style="font-size:12.5px;color:#5F5F75">年度未填</span>';
@@ -5754,7 +5792,7 @@ function dvdRecHtml(it){
     return `<span class="coll-epitem">${u?`<a class="coll-cchip coll-epname" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="開啟影片"><i class="ti ti-link"></i>${nm}</a>`:`<span class="coll-cchip">${nm}</span>`}${ro?'':`<button class="coll-plain sm" onclick="ownVerOpen('${it.id}','${v.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button><button class="coll-plain sm" onclick="ownVerDel('${it.id}','${v.id}')" aria-label="刪除" title="刪除" style="color:#B91C1C"><i class="ti ti-trash"></i></button>`}</span>`};
   const ep=extras.length?`<div class="coll-epbox">${epLabels.map(l=>`<div class="coll-ver"><span class="coll-lb e">${esc(l)}</span><span class="coll-ver-cast">${extras.filter(v=>v.label===l).map(epItem).join('')}</span></div>`).join('')}</div>`:'';
   const addBtn=ro?'':`<button type="button" class="coll-add-ver" onclick="ownVerOpen('${it.id}',null)"><i class="ti ti-plus"></i> 新增卡司</button>`;
-  return `<div class="coll-rec2"><div class="coll-rec-sum"><b class="coll-rec-y">${esc(mt.year||'年度未填')}</b><span style="color:#555">${esc(mt.season||'')}</span>${tag(FORMAT_LABEL[it.format||'']||'形式',`ownPickFormat(event,'${it.id}')`,FORMAT_STYLE[it.format||''])}${tag(statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${howTag}<span class="coll-acts">${acts}</span></div><div class="coll-sub">${mains.map(v=>dvdVerRow(it,v,false)).join('')||(extras.length?'':'<div style="font-size:12.5px;color:#aaa;padding:4px 0">還沒有卡司</div>')}${ep}${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}${addBtn}</div></div>`;
+  return `<div class="coll-rec2"><div class="coll-rec-sum"><b class="coll-rec-y">${esc(mt.year||'年度未填')}</b><span style="color:#555">${esc(mt.season||'')}</span>${tag(FORMAT_LABEL[it.format||'']||'形式',`ownPickFormat(event,'${it.id}')`,FORMAT_STYLE[it.format||''])}${tag(statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${howTag}<span class="coll-acts">${acts}</span></div><div class="coll-sub">${mains.map(v=>dvdVerRow(it,v,false)).join('')||(extras.length?'':'<div style="font-size:12.5px;color:#aaa;padding:4px 0">還沒有卡司</div>')}${ep}${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}<div class="coll-swap">${swapHtml('own',it)}</div>${addBtn}</div></div>`;
 }
 function dvdShowHtml(g){
   const items=g.blockList.flatMap(b=>b.items.map(x=>x.it));
@@ -5903,7 +5941,7 @@ function collOpenForm(){ownOpenForm(null,null);collRenderForm()}
 function ownDup(id){   // 複製整筆（同一部、同年度、同形式…，卡司和連結一起帶過去，要改再改）
   if(isReadOnly) return;
   const it=ownedList.find(x=>x.id===id);if(!it) return;
-  const c={...it};delete c.id;delete c.src;delete c.addedAt;
+  const c={...it};delete c.id;delete c.src;delete c.addedAt;delete c.swap;delete c.swapQty;
   if(Array.isArray(c.versions)) c.versions=c.versions.map(v=>({...v,id:uid()}));
   const n=ownMkItem(c);
   const i=ownedList.findIndex(x=>x.id===id);ownedList.splice(i+1,0,n);
@@ -6230,7 +6268,7 @@ function photoViewRender(){
   const mt=photoMeta(it),n=photoViewIds.length;
   document.getElementById('pv-count').textContent=(photoViewIdx+1)+' / '+n;
   document.getElementById('pv-img').innerHTML=`<img src="${esc(safeUrl(it.url))}" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain;background:#fff;display:block">`;
-  document.getElementById('pv-info').innerHTML=`<div style="font-size:16px;font-weight:700">${photoTitleLink(mt)}</div><div style="font-size:13px;color:#C9C9D6;margin-top:3px">${esc([mt.season,it.how].filter(Boolean).join(' ・ '))}</div>${it.kind==='拍立得'?`<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">${[[it.pub,'已公開過','未公開'],[it.swap,'可以交換','不交換']].map(([on,a,b])=>`<span style="font-size:12px;border-radius:999px;padding:2px 10px;border:1px solid ${on?'#B7B2E8':'#6B6B80'};background:${on?'#3C3489':'transparent'};color:${on?'#fff':'#C9C9D6'}">${on?a:b}</span>`).join('')}</div>`:''}${it.note?`<div style="font-size:13px;color:#E4E4EE;margin-top:4px;white-space:pre-wrap">${esc(it.note)}</div>`:''}${(it.cast||[]).length?`<div style="font-size:13px;margin-top:3px">${it.cast.map(n=>isGuestMode?esc(n):`<a href="javascript:void(0)" onclick="photoOpenActor(this.dataset.n)" data-n="${esc(n)}" style="color:#D8D5F5;text-decoration:underline;text-underline-offset:3px">${esc(n)}</a>`).join('、')}</div>`:''}`;
+  document.getElementById('pv-info').innerHTML=`<div style="font-size:16px;font-weight:700">${photoTitleLink(mt)}</div><div style="font-size:13px;color:#C9C9D6;margin-top:3px">${esc([mt.season,it.how].filter(Boolean).join(' ・ '))}</div>${it.kind==='拍立得'?`<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><span style="font-size:12px;border-radius:999px;padding:2px 10px;border:1px solid ${it.pub?'#B7B2E8':'#6B6B80'};background:${it.pub?'#3C3489':'transparent'};color:${it.pub?'#fff':'#C9C9D6'}">${it.pub?'已公開過':'未公開'}</span></div>`:''}<div class="sw-dark" style="margin-top:8px">${swapHtml('photo',it)}</div>${it.note?`<div style="font-size:13px;color:#E4E4EE;margin-top:4px;white-space:pre-wrap">${esc(it.note)}</div>`:''}${(it.cast||[]).length?`<div style="font-size:13px;margin-top:3px">${it.cast.map(n=>isGuestMode?esc(n):`<a href="javascript:void(0)" onclick="photoOpenActor(this.dataset.n)" data-n="${esc(n)}" style="color:#D8D5F5;text-decoration:underline;text-underline-offset:3px">${esc(n)}</a>`).join('、')}</div>`:''}`;
   document.getElementById('pv-acts').innerHTML=isReadOnly?'':`<button type="button" onclick="photoToggleFav('${it.id}')" style="background:none;border:0;color:${it.favorite?'#F5B83D':'#C9C9D6'};font-family:inherit;font-size:14px;cursor:pointer">${it.favorite?'★ 取消最愛':'☆ 最愛'}</button><button type="button" onclick="photoOpenForm('${it.id}')" style="background:none;border:0;color:#C9C9D6;font-family:inherit;font-size:14px;cursor:pointer">編輯</button><button type="button" onclick="photoDel('${it.id}')" style="background:none;border:0;color:#F2A6A6;font-family:inherit;font-size:14px;cursor:pointer">刪除</button>`;
   const multi=n>1;document.getElementById('pv-prev').style.display=document.getElementById('pv-next').style.display=multi?'':'none';
 }
@@ -6274,7 +6312,7 @@ function photoRenderForm(){
   const chip=(on,label,fn)=>`<button type="button" onclick="${fn}" style="border:1px solid ${on?'#1A1A2E':'#DCDCEA'};background:${on?'#1A1A2E':'#fff'};color:${on?'#fff':'#4A4A5E'};border-radius:999px;padding:4px 12px;font-size:13px;font-family:inherit;cursor:pointer">${esc(label)}</button>`;
   body.innerHTML=`<div style="display:flex;flex-direction:column;gap:12px">
     <div style="font-size:16px;font-weight:700">${photoEditId?'編輯小卡':'新增小卡'}</div>
-    ${lab('圖片（選檔案，或在下面框框直接貼上圖片）',`<div tabindex="0" onpaste="photoPaste(event)" style="border:1.5px dashed #BDBAE0;border-radius:10px;padding:12px;text-align:center;font-size:13px;color:#3C3489;outline:none"><div id="photo-up-status" style="min-height:18px">${d.url?'':'點這裡後按 Ctrl/Cmd + V 貼上'}</div>${d.url?`<div style="width:90px;aspect-ratio:2/3;margin:6px auto 8px;border-radius:5px;overflow:hidden;background:#fff;border:1px solid #E4E4EC"><img src="${esc(safeUrl(d.url))}" style="width:100%;height:100%;object-fit:contain"></div>`:''}<input type="file" accept="image/*" onchange="photoFile(event)" style="font-size:12.5px"></div>`)}
+    ${lab('圖片（選檔案，或在下面框框直接貼上圖片）',`<div tabindex="0" onpaste="photoPaste(event)" style="border:1.5px dashed #BDBAE0;border-radius:10px;padding:12px;text-align:center;font-size:13px;color:#3C3489;outline:none"><div id="photo-up-status" style="min-height:18px">${d.url?'':'點這裡後按 Ctrl/Cmd + V 貼上'}</div>${d.url?`<div style="width:90px;aspect-ratio:2/3;margin:6px auto 8px;border-radius:5px;overflow:hidden;background:#fff;border:1px solid #E4E4EC"><img src="${esc(safeUrl(d.url))}" style="width:100%;height:100%;object-fit:contain"></div>`:''}<input type="file" id="photo-file-in" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onchange="photoFile(event)" style="display:none"><button type="button" class="btn-primary" onclick="document.getElementById('photo-file-in').click()" style="font-size:13.5px"><i class="ti ti-photo"></i> 從手機相簿／檔案選擇</button></div>`)}
     ${lab('音樂劇（打幾個字就會跑出符合的）',m
       ?`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;${inpS}"><span style="font-weight:700">${esc(m.name)}${m.orig&&m.orig!==m.name?` <span style="font-weight:400;color:#8A8AA0;font-size:12.5px">${esc(m.orig)}</span>`:''}</span><button type="button" onclick="photoPickMusical('')" style="border:0;background:none;color:#3C3489;font-family:inherit;font-size:13px;cursor:pointer">更換</button></div>`
       :`<input type="text" id="photo-mq" placeholder="搜尋音樂劇名稱…" oninput="photoMusicalSearch(this.value)" autocomplete="off" style="${inpS}"><div id="photo-mres" style="display:flex;flex-direction:column;border:1px solid #E4E4EC;border-radius:10px;max-height:190px;overflow-y:auto;display:none"></div><div style="font-size:12px;color:#8A8AA0">找不到的話，直接在下面填劇名就好（不用有卡片）</div>`)}
@@ -6286,7 +6324,7 @@ function photoRenderForm(){
       <input type="text" placeholder="搜尋演員，或直接打名字後按 Enter" oninput="photoActorSearch(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();photoCastAdd(this.value.trim());}" autocomplete="off" style="${inpS}"><div id="photo-ares" style="flex-direction:column;border:1px solid #E4E4EC;border-radius:10px;max-height:160px;overflow-y:auto;display:none"></div>`)}
     ${lab('類別',`<div style="display:flex;gap:6px;flex-wrap:wrap">${PHOTO_KINDS.map(k=>chip(d.kind===k,k,`photoDraft.kind='${k}';photoRenderForm()`)).join('')}</div>`)}
     ${lab('取得方式',`<div style="display:flex;gap:6px;flex-wrap:wrap">${hows.map(h=>chip(d.how===h,h,`photoDraft.how=photoDraft.how==='${jsStr(h)}'?'':'${jsStr(h)}';photoRenderForm()`)).join('')}</div><input type="text" value="${esc(hows.includes(d.how)?'':d.how)}" placeholder="或自己填（填過的下次會變成選項）" oninput="photoDraft.how=this.value.trim()" style="${inpS}" autocomplete="off">`)}
-    ${d.kind==='拍立得'?lab('拍立得狀態',`<div style="display:flex;gap:18px;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer"><input type="checkbox" ${d.pub?'checked':''} onchange="photoDraft.pub=this.checked" style="width:18px;height:18px"> 公開過</label><label style="display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer"><input type="checkbox" ${d.swap?'checked':''} onchange="photoDraft.swap=this.checked" style="width:18px;height:18px"> 可以交換</label></div>`):''}
+    ${d.kind==='拍立得'?lab('拍立得狀態',`<div style="display:flex;gap:18px;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer"><input type="checkbox" ${d.pub?'checked':''} onchange="photoDraft.pub=this.checked" style="width:18px;height:18px"> 公開過</label></div>`):''}
     ${lab('備註（例如有兩張、其中一張是簽名版）',`<textarea rows="2" oninput="photoDraft.note=this.value" style="${inpS};resize:vertical;font-family:inherit" autocomplete="off">${esc(d.note||'')}</textarea>`)}
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="icon-btn" onclick="photoCloseForm()">取消</button><button class="btn-primary" onclick="photoSave()">儲存</button></div>
   </div>`;
@@ -6341,7 +6379,7 @@ function photoSave(){
   const d=photoDraft;
   if(!d.url){alert('請先選一張圖片');return}
   const m=d.musicalId?db.find(x=>x.id===d.musicalId):null;
-  const data={url:d.url,musicalId:d.musicalId||null,seasonId:m?(d.seasonId||null):null,title:m?'':(d.title||'').trim(),season:m?'':(d.season||'').trim(),kind:d.kind||'拍立得',how:(d.how||'').trim(),note:(d.note||'').trim(),pub:(d.kind==='拍立得'&&!!d.pub),swap:(d.kind==='拍立得'&&!!d.swap),cast:(d.cast||[]).slice()};
+  const data={url:d.url,musicalId:d.musicalId||null,seasonId:m?(d.seasonId||null):null,title:m?'':(d.title||'').trim(),season:m?'':(d.season||'').trim(),kind:d.kind||'拍立得',how:(d.how||'').trim(),note:(d.note||'').trim(),pub:(d.kind==='拍立得'&&!!d.pub),cast:(d.cast||[]).slice()};
   if(!m&&!data.title){alert('請選一部音樂劇，或填劇名');return}
   if(photoEditId){const i=photoList.findIndex(x=>x.id===photoEditId);if(i>=0) photoList[i]={...photoList[i],...data}}
   else photoList.push({id:uid(),addedAt:Date.now(),...data});
@@ -6391,7 +6429,7 @@ function bookRowHtml(it,compact){
   const title=compact?'':`<span style="font-weight:700;min-width:0">${photoTitleLink(mt)}</span>`;
   const tag=(t,st)=>`<span class="coll-tag" style="cursor:default;${st}">${esc(t)}</span>`;
   const acts=isReadOnly?'':`<span class="coll-acts"><button class="coll-plain" onclick="bookOpenForm('${it.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button><button class="coll-plain" onclick="bookDel('${it.id}')" aria-label="刪除" title="刪除" style="color:#B91C1C"><i class="ti ti-trash"></i></button></span>`;
-  return `<div class="bk-row${compact?' c':''}">${title}<b style="white-space:nowrap">${esc(mt.year||'年度未填')}</b><span style="color:#555">${esc(mt.season)}</span>${tag(it.kind||'',STATUS_STYLE.have.replace(/background:[^;]+/,'background:#EEEEF2').replace(/color:[^;]+/,'color:#4A4A5E'))}${it.how?tag(it.how,'background:#F1F1F5;color:#555'):'<span></span>'}${acts}</div>`;
+  return `<div class="bk-row${compact?' c':''}">${title}<b style="white-space:nowrap">${esc(mt.year||'年度未填')}</b><span style="color:#555">${esc(mt.season)}</span>${tag(it.kind||'',STATUS_STYLE.have.replace(/background:[^;]+/,'background:#EEEEF2').replace(/color:[^;]+/,'color:#4A4A5E'))}${it.how?tag(it.how,'background:#F1F1F5;color:#555'):'<span></span>'}${acts}<div class="bk-swap">${swapHtml('book',it)}</div></div>`;
 }
 function renderBooks(listOnly){
   const body=document.getElementById('book-body');if(!body) return;
