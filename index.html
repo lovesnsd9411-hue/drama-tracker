@@ -1506,6 +1506,25 @@ function takeOwned(arr,apply=true){
 }
 var bookList=[];   // 書籍收藏（劇本書／節目冊／照片本），同樣放在收藏那筆特殊紀錄裡
 var photoList=[];   // 小卡圖鑑（跟 OST／DVD 收藏放在同一筆特殊紀錄裡一起存）
+var cloudKnownRev=0;   // 這台上次跟雲端對過的「雲端版本戳記」；送出前如果雲端的比這個新，代表別台裝置改過，不能直接蓋掉
+function blobRev(arr){const r=Array.isArray(arr)&&arr.find(x=>x&&x.id===OWNED_ID);return r?Number(r.rev)||0:0}
+// 兩份資料合併：音樂劇／電視劇、OST／DVD、紙片、書籍都以 id 為準，兩邊各有的都留著，同一個 id 以 local 為準
+function mergeBlobs(cloud,local){
+  const byId=new Map();
+  (cloud||[]).forEach(x=>{if(x&&x.id!==OWNED_ID) byId.set(x.id,x)});
+  (local||[]).forEach(x=>{if(x&&x.id!==OWNED_ID) byId.set(x.id,x)});
+  const co=(cloud||[]).find(x=>x&&x.id===OWNED_ID)||{},lo=(local||[]).find(x=>x&&x.id===OWNED_ID)||{};
+  const ml=(a,b)=>{const m=new Map();(a||[]).forEach(x=>x&&m.set(x.id,x));(b||[]).forEach(x=>x&&m.set(x.id,x));return [...m.values()]};
+  return [...byId.values(),{...co,...lo,id:OWNED_ID,category:'collection',items:ml(co.items,lo.items),photos:ml(co.photos,lo.photos),books:ml(co.books,lo.books),rev:Math.max(Number(co.rev)||0,Number(lo.rev)||0)}];
+}
+function stashLocal(raw){
+  try{
+    if(!raw) return;
+    const keys=Object.keys(localStorage).filter(k=>k.startsWith(KEY+'-stash-')).sort();
+    while(keys.length>=6) localStorage.removeItem(keys.shift());
+    localStorage.setItem(KEY+'-stash-'+Date.now(),raw);
+  }catch(e){}
+}
 var lastRev=0;   // 這份資料最後一次存檔的時間戳記（藏在收藏那筆紀錄裡），用來判斷雲端是不是比這台新
 function dbForSave(){
   return [...db,{id:OWNED_ID,category:'collection',items:ownedList,photos:photoList,books:bookList,rev:lastRev}];
@@ -1728,8 +1747,9 @@ async function loadFromCloud(){
           localStorage.setItem(KEY+'-stash-'+Date.now(),localRaw);
         }
       }catch(e){}
+      cloudKnownRev=cloudRev;
       if(useLocal){
-        db=takeOwned(localBlob);saveDirty=true;
+        db=takeOwned(mergeBlobs(data[0].data||[],localBlob));lastRev=Math.max(Date.now(),cloudRev+1);saveDirty=true;
         setTimeout(pushToCloud,300);
         setTimeout(()=>alert('這台裝置上有上次沒能同步到雲端的修改，已經幫你重新送上去了。'),800);
       }else{
@@ -1744,7 +1764,7 @@ async function loadFromCloud(){
       db=takeOwned(localData);
       const {data:inserted,error:insErr}=await sb.from('dramas').insert({data:dbForSave()}).select('id').single();
       if(insErr) throw insErr;
-      sbRowId=inserted.id;
+      sbRowId=inserted.id;cloudKnownRev=lastRev;
       setSyncStatus('☁️ 已同步','#0F6E56');
     }
   }catch(e){
@@ -2673,8 +2693,25 @@ async function pushToCloud(){
   try{
     // select('id') 讓我們知道「真的有一列被更新」：登入過期或權限不對時 Supabase 不會報錯，只是更新 0 列，
     // 以前這種情況畫面還是顯示「已同步」，其實根本沒存進去。
+    // 送出前先看雲端：如果別台裝置在這台上次同步之後又改過，不能直接蓋上去（會把那台的修改整個洗掉），先合併
+    const {data:cur,error:e0}=await sb.from('dramas').select('data').eq('id',sbRowId).limit(1);
+    if(e0) throw e0;
+    let merged=false;
+    if(cur&&cur.length){
+      const cr=blobRev(cur[0].data);
+      if(cr>cloudKnownRev){
+        stashLocal(JSON.stringify(dbForSave()));
+        db=takeOwned(mergeBlobs(cur[0].data,dbForSave()));
+        lastRev=Math.max(Date.now(),cr+1);
+        try{localStorage.setItem(KEY,JSON.stringify(dbForSave()))}catch(e){}
+        merged=true;
+      }
+    }
+    const wrote=lastRev;
     const {data,error}=await sb.from('dramas').update({data:dbForSave()}).eq('id',sbRowId).select('id');
     if(error) throw error;
+    cloudKnownRev=wrote;
+    if(merged){try{render()}catch(e){}setTimeout(()=>alert('別台裝置在這之間也改過資料，已經幫你把兩邊合併起來（這台原本的內容也另外備份了）。\n\n如果發現有東西被刪掉又出現，是合併造成的，可以到「備份還原」處理。'),200)}
     if(!data||!data.length) throw new Error('沒有任何資料列被更新（登入可能已過期）');
     if(sent===lastRev){saveDirty=false;try{localStorage.removeItem(DIRTY_KEY)}catch(e){}}
     lastSyncAt=Date.now();
@@ -2701,9 +2738,10 @@ async function checkCloudNewer(){
     if(saveDirty){
       if(!confirm('雲端有比這台更新的資料（可能是在別台裝置修改的），而這台也有還沒存上去的修改。\n\n按「確定」＝以這台為準，覆蓋雲端\n按「取消」＝放棄這台的修改，改用雲端的資料')){
         saveDirty=false;try{localStorage.removeItem(DIRTY_KEY)}catch(e){}
-      }else{lastRev=Date.now();return pushToCloud()}
+      }else{cloudKnownRev=cloudRev;lastRev=Date.now();return pushToCloud()}
     }
-    db=takeOwned(data[0].data||[]);
+    stashLocal(localStorage.getItem(KEY));
+    db=takeOwned(data[0].data||[]);cloudKnownRev=cloudRev;
     localStorage.setItem(KEY,JSON.stringify(dbForSave()));
     lastSyncAt=Date.now();
     render();
