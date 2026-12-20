@@ -5775,7 +5775,7 @@ function renderSwapTab(listOnly){
   all.forEach(x=>{if(!order.includes(x.tag)&&!kinds.includes(x.tag)) kinds.push(x.tag)});
   if(swapKind!=='all'&&!kinds.includes(swapKind)) swapKind='all';
   const chip=(k,l,n)=>{const on=swapKind===k;return `<button type="button" data-k="${esc(k)}" onclick="swapKind=this.dataset.k;renderSwapTab()" style="border:1px solid ${on?'#1A1A2E':'#E0E0EA'};font-family:inherit;cursor:pointer;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:${on?700:400};background:${on?'#1A1A2E':'#fff'};color:${on?'#fff':'#555'}">${esc(l)} ${n}</button>`};
-  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem"><div style="font-size:13px;color:#5F5F75">共 ${all.length} 項</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',all.length)}${kinds.map(k=>chip(k,k,all.filter(x=>x.tag===k).length)).join('')}</div><div style="margin-bottom:.9rem"><input type="text" aria-label="搜尋" placeholder="搜尋劇名…" value="${esc(swapQuery)}" oninput="swapQuery=this.value;renderSwapTab(true)" autocomplete="off" style="width:100%;box-sizing:border-box;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px"></div><div id="swap-list">${swapGridHtml(mode)}</div>`;
+  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem"><div style="font-size:13px;color:#5F5F75">${mode==='multi'?'複數（持有 2 以上）':'可交換'}・共 ${all.length} 項</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',all.length)}${kinds.map(k=>chip(k,k,all.filter(x=>x.tag===k).length)).join('')}</div><div style="margin-bottom:.9rem"><input type="text" aria-label="搜尋" placeholder="搜尋劇名…" value="${esc(swapQuery)}" oninput="swapQuery=this.value;renderSwapTab(true)" autocomplete="off" style="width:100%;box-sizing:border-box;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px"></div><div id="swap-list">${swapGridHtml(mode)}</div>`;
 }
 function swapPop(t,id){
   const it=swapList(t).find(x=>x.id===id);if(!it) return;
@@ -5972,10 +5972,22 @@ function tblShowHtml(g,dvd){
 }
 function tblHead(){return `<div class="tr th"><span>劇名</span><span>年度</span><span>季度</span><span></span></div>`}
 function collShowToggle(el){el.classList.toggle('open');if(collQuery.trim())return;const k=el.dataset.key;if(el.classList.contains('open')) collOpenKeys.add(k);else collOpenKeys.delete(k)}
+function collViewMenu(ev){
+  ev.stopPropagation();
+  const old=document.getElementById('coll-view-menu');if(old){old.remove();return}
+  const r=ev.currentTarget.getBoundingClientRect();
+  const m=document.createElement('div');m.id='coll-view-menu';
+  m.style.cssText='position:fixed;z-index:1700;background:#fff;border:1px solid #E0E0EA;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:6px;min-width:170px;top:'+(r.bottom+6)+'px;left:'+Math.max(8,Math.min(r.left,innerWidth-190))+'px';
+  const it=(k,l,n)=>`<button type="button" onclick="document.getElementById('coll-view-menu').remove();collSetTab('${k}')" style="display:flex;justify-content:space-between;gap:14px;width:100%;text-align:left;border:0;background:${collTab===k?'#F1F0F8':'none'};font-family:inherit;font-size:14px;padding:9px 12px;border-radius:8px;cursor:pointer"><span>${l}</span><span style="color:#8A8AA0">${n}</span></button>`;
+  m.innerHTML='<div style="font-size:11.5px;color:#8A8AA0;padding:4px 12px">只是方便看交換用，不是收藏項目</div>'+it('swap','可交換',swapAll('swap').length)+it('multi','複數',swapAll('multi').length);
+  document.body.appendChild(m);
+  setTimeout(()=>document.addEventListener('click',function f(){const x=document.getElementById('coll-view-menu');if(x)x.remove();document.removeEventListener('click',f)},{once:true}),0);
+}
 function collTopTabs(){
   const nOst=ownedList.filter(x=>x.kind!=='dvd').length,nDvd=ownedList.length-nOst;
   const t=(k,l,n)=>`<button type="button" onclick="collSetTab('${k}')" style="border:0;font-family:inherit;cursor:pointer;padding:8px 12px;font-size:14px;white-space:nowrap;flex:0 0 auto;background:${collTab===k?'#1A1A2E':'#fff'};color:${collTab===k?'#fff':'#4A4A5E'};font-weight:${collTab===k?700:400}">${l} ${n}</button>`;
-  return `<div style="display:flex;border:1px solid #E1E1EA;border-radius:10px;overflow-x:auto;scrollbar-width:none">${t('ost','OST',nOst)}${t('dvd','DVD',nDvd)}${isGuestMode?'':t('photo','紙片收藏',photoList.length)+t('book','書籍',bookList.length)+t('swap','可交換',swapAll('swap').length)+t('multi','複數',swapAll('multi').length)}</div>`;
+  const more=isGuestMode?'':`<button type="button" class="icon-btn" onclick="collViewMenu(event)" aria-label="更多檢視" title="可交換、複數" style="flex:0 0 auto;padding:.3rem .55rem;font-size:16px;line-height:1${(collTab==='swap'||collTab==='multi')?';background:#1A1A2E;color:#fff;border-color:#1A1A2E':''}"><i class="ti ti-dots"></i></button>`;
+  return `<div style="display:flex;gap:6px;align-items:center;min-width:0"><div style="display:flex;border:1px solid #E1E1EA;border-radius:10px;overflow-x:auto;scrollbar-width:none;min-width:0">${t('ost','OST',nOst)}${t('dvd','DVD',nDvd)}${isGuestMode?'':t('photo','紙片收藏',photoList.length)+t('book','書籍',bookList.length)}</div>${more}</div>`;
 }
 function renderCollection(listOnly){
   const body=document.getElementById('coll-body');if(!body) return;
