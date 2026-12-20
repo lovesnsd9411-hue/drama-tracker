@@ -631,7 +631,7 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
 #coll-body .coll-item-main{display:grid;grid-template-columns:78px 60px 62px 62px minmax(60px,1fr) auto;gap:8px;align-items:center;font-size:13px;color:#333}
 #coll-body .coll-item.dvd .coll-item-main{grid-template-columns:78px 60px 62px 62px 62px minmax(60px,1fr) auto}
 #coll-body .coll-show{border-bottom:1px solid #ECECF2}
-#coll-body .tr{display:grid;grid-template-columns:minmax(0,1fr) 74px 70px 62px 62px 60px;gap:8px;align-items:center;padding:9px 2px;font-size:13.5px;color:#333}
+#coll-body .tr{display:grid;grid-template-columns:minmax(0,1fr) 74px 70px 60px;gap:8px;align-items:center;padding:9px 2px;font-size:13.5px;color:#333}
 #coll-body .tr.th{font-size:12px;color:#6B6B80;border-bottom:1px solid #E4E4EC;padding:8px 2px}
 #coll-body .tn-w{min-width:0}
 #coll-body .tn{display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer}
@@ -645,7 +645,14 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
 #coll-body .tr .coll-tag{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}
 #coll-body .coll-show .coll-sub{margin:0 0 8px 18px}
 .m-only{display:none}
-@media(max-width:520px){#coll-body .tr{grid-template-columns:minmax(0,1fr) 62px 44px 34px;gap:6px;font-size:12.5px}#coll-body .ct-x,#coll-body .ct-copy{display:none}.m-only{display:inline-flex;gap:6px;flex-wrap:wrap}.ty{padding:1px 6px;font-size:12px}}
+#coll-body .ct-tags{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;padding:5px 0;overflow-x:auto;scrollbar-width:none}
+#coll-body .ct-tags>*{flex:0 0 auto}
+#coll-body .ct-tags .sw-line{gap:6px}
+#coll-body .ct-tags .sw-cb{padding:2px 8px;min-height:24px;font-size:12px;border-radius:7px;gap:3px}
+#coll-body .ct-tags .sw-cb i{font-size:15px}
+#coll-body .ct-tags .sw-q{width:38px;min-height:22px;font-size:12px;padding:1px 3px;border-radius:6px}
+#coll-body .ct-tags .sw-u{font-size:12px}
+@media(max-width:520px){#coll-body .tr{grid-template-columns:minmax(0,1fr) 62px 44px 34px;gap:6px;font-size:12.5px}#coll-body .ct-copy{display:none}.ty{padding:1px 6px;font-size:12px}}
 #coll-body .coll-show-sum{cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 0 4px}
 .coll-show.open .coll-show-sum .coll-chev{transform:rotate(90deg)}
 #coll-body .coll-show:not(.open) .coll-sub{display:none}
@@ -5893,7 +5900,7 @@ function dvdSubInner(it){
     return `<span class="coll-epitem">${u?`<a class="coll-cchip coll-epname" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="開啟影片"><i class="ti ti-link"></i>${nm}</a>`:`<span class="coll-cchip">${nm}</span>`}${ro?'':`<button class="coll-plain sm" onclick="ownVerOpen('${it.id}','${v.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button><button class="coll-plain sm" onclick="ownVerDel('${it.id}','${v.id}')" aria-label="刪除" title="刪除" style="color:#B91C1C"><i class="ti ti-trash"></i></button>`}</span>`};
   const ep=extras.length?`<div class="coll-epbox">${epLabels.map(l=>`<div class="coll-ver"><span class="coll-lb e">${esc(l)}</span><span class="coll-ver-cast">${extras.filter(v=>v.label===l).map(epItem).join('')}</span></div>`).join('')}</div>`:'';
   const addBtn=ro?'':`<button type="button" class="coll-add-ver" onclick="ownVerOpen('${it.id}',null)"><i class="ti ti-plus"></i> 新增卡司</button>`;
-  return `${mains.map(v=>dvdVerRow(it,v,false)).join('')||(extras.length?'':'<div style="font-size:12.5px;color:#aaa;padding:4px 0">還沒有卡司</div>')}${ep}${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}<div class="coll-swap">${swapHtml('own',it)}</div>${addBtn}`;
+  return `${mains.map(v=>dvdVerRow(it,v,false)).join('')||(extras.length?'':'<div style="font-size:12.5px;color:#aaa;padding:4px 0">還沒有卡司</div>')}${ep}${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}${addBtn}`;
 }
 function tblTag(it,txt,fn,style){return isReadOnly?`<span class="coll-tag" style="${style}">${txt}</span>`:`<button type="button" class="coll-tag" onclick="${fn}" style="${style}">${txt}</button>`}
 function tblRowHtml(it,g,first,dvd,pre){
@@ -5909,13 +5916,13 @@ function tblRowHtml(it,g,first,dvd,pre){
   const fmt=tblTag(it,FORMAT_LABEL[it.format||'']||'形式',`ownPickFormat(event,'${it.id}')`,FORMAT_STYLE[it.format||'']);
   const how=tblTag(it,esc(it.how||'取得方式'),`ownPickHow(event,'${it.id}')`,it.how?'background:#F1F1F5;color:#555':'background:#fff;color:#aaa;border:1px dashed #CFCFDC');
   const acts=ro?'':`<button class="coll-plain ct-copy" onclick="ownDup('${it.id}')" aria-label="複製" title="複製這一筆"><i class="ti ti-copy"></i></button><button class="coll-plain" onclick="ownEdit('${it.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button>`;
-  const row=`<div class="tr"><div class="tn-w">${name}</div>${yearEl}<span>${esc(mt.season||'')}</span><span class="ct-x">${fmt}</span><span class="ct-x">${how}</span><span class="ct-acts">${acts}</span></div>`;
+  const row=`<div class="tr"><div class="tn-w">${name}</div>${yearEl}<span>${esc(mt.season||'')}</span><span class="ct-acts">${acts}</span></div>`;
   let sub;
   if(dvd){
-    sub=`<div class="coll-sub"><div class="m-only" style="padding:4px 0">${fmt}${how}</div>${dvdSubInner(it)}</div>`;
+    sub=`<div class="coll-sub"><div class="ct-tags">${fmt}${how}${swapHtml('own',it)}</div>${dvdSubInner(it)}</div>`;
   }else{
     const del=ro?'':`<button class="coll-plain" onclick="ownDel('${it.id}')" aria-label="刪除" title="刪除這個品項" style="color:#B91C1C"><i class="ti ti-trash"></i></button>`;
-    sub=`<div class="coll-sub"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:4px 0">${tblTag(it,statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${tblTag(it,REC_LABEL[it.rec||''],`ownPickRec(event,'${it.id}')`,REC_STYLE[it.rec||''])}<span class="m-only">${fmt}${how}</span><span style="margin-left:auto">${del}</span></div>${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}<div class="coll-swap">${swapHtml('own',it)}</div></div>`;
+    sub=`<div class="coll-sub"><div class="ct-tags">${tblTag(it,statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${tblTag(it,REC_LABEL[it.rec||''],`ownPickRec(event,'${it.id}')`,REC_STYLE[it.rec||''])}${fmt}${how}${swapHtml('own',it)}<span style="margin-left:auto">${del}</span></div>${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}</div>`;
   }
   return row+sub;
 }
@@ -5925,7 +5932,7 @@ function tblShowHtml(g,dvd){
   const open=(collQuery.trim()||collOpenKeys.has(key))?' open':'';
   return `<div class="coll-show${open}" data-key="${esc(key)}">${items.map((it,i)=>tblRowHtml(it,g,i===0,dvd)).join('')}</div>`;
 }
-function tblHead(){return `<div class="tr th"><span>劇名</span><span>年度</span><span>季度</span><span class="ct-x">形式</span><span class="ct-x">取得</span><span></span></div>`}
+function tblHead(){return `<div class="tr th"><span>劇名</span><span>年度</span><span>季度</span><span></span></div>`}
 function collShowToggle(el){el.classList.toggle('open');if(collQuery.trim())return;const k=el.dataset.key;if(el.classList.contains('open')) collOpenKeys.add(k);else collOpenKeys.delete(k)}
 function collTopTabs(){
   const nOst=ownedList.filter(x=>x.kind!=='dvd').length,nDvd=ownedList.length-nOst;
