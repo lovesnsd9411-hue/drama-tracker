@@ -8111,8 +8111,8 @@ function confirmImportOverwrite(){
 // ══════════════════════════════════════════════════════════════
 const BACKUP_BUCKET='backups';
 const BACKUP_AUTO_THROTTLE_KEY='last-auto-backup-at';
-const BACKUP_AUTO_INTERVAL_MS=20*60*60*1000; // 20 小時內不重複自動備份
-const BACKUP_KEEP_COUNT=30;
+const BACKUP_SLOT_HOURS=[8,15,22]; // 一天三次：早上 8 點、下午 3 點、晚上 10 點（開著 App 的時候才會備份）
+const BACKUP_KEEP_COUNT=90;     // 一天三份，大約留 30 天
 
 // 每個人的備份都放在自己 uid 的資料夾底下（跟 storage 那邊「只能碰自己資料夾」的權限規則對應），
 // 不是同一層扁平路徑——不然多人共用這個 bucket 之後，備份檔名就會互相衝突、甚至被其他人的權限擋下來。
@@ -8144,10 +8144,23 @@ async function pruneOldBackups(){
 
 // 開著 App 就自動備份一次，但一天最多一次（用 localStorage 記上次自動備份的時間，避免每次重新整理都洗一份）。
 // 訪客模式／唯讀模式／還沒登入都不會觸發，不然分享連結被別人打開也會偷偷幫你備份、甚至可能把備份塞爆。
+// 目前這個備份時段的開始時間：8:00、15:00、22:00 之中，最近一個已經過了的（22:00 之後到隔天 8:00 都算 22:00 這一段）
+function backupSlotStart(){
+  const n=new Date();let best=null;
+  for(let d=0;d>=-1&&best===null;d--){
+    for(const h of [...BACKUP_SLOT_HOURS].reverse()){
+      const t=new Date(n.getFullYear(),n.getMonth(),n.getDate()+d,h,0,0,0).getTime();
+      if(t<=n.getTime()){best=t;break}
+    }
+  }
+  return best;
+}
+setInterval(()=>{try{maybeAutoBackup()}catch(e){}},10*60*1000);   // 開著不關的話，每 10 分鐘看一次是不是到了下一個備份時段
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){try{maybeAutoBackup()}catch(e){}}});
 async function maybeAutoBackup(){
   if(!sb || isGuestMode || isReadOnly || !isAuthenticated) return;
   const last=parseInt(localStorage.getItem(BACKUP_AUTO_THROTTLE_KEY)||'0',10);
-  if(Date.now()-last < BACKUP_AUTO_INTERVAL_MS) return;
+  if(last>=backupSlotStart()) return;   // 最近這個時段已經備份過了
   const ok=await performBackup();
   if(ok) localStorage.setItem(BACKUP_AUTO_THROTTLE_KEY,String(Date.now()));
 }
