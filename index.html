@@ -631,13 +631,13 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
 #coll-body .coll-item-main{display:grid;grid-template-columns:78px 60px 62px 62px minmax(60px,1fr) auto;gap:8px;align-items:center;font-size:13px;color:#333}
 #coll-body .coll-item.dvd .coll-item-main{grid-template-columns:78px 60px 62px 62px 62px minmax(60px,1fr) auto}
 #coll-body .coll-show{border-bottom:1px solid #ECECF2}
-#coll-body .tr{display:grid;grid-template-columns:minmax(0,1fr) 74px 70px 60px;gap:8px;align-items:center;padding:9px 2px;font-size:13.5px;color:#333}
+#coll-body .tr{display:grid;grid-template-columns:minmax(0,1fr) 150px 70px 60px;gap:8px;align-items:center;padding:9px 2px;font-size:13.5px;color:#333}
 #coll-body .tr.th{font-size:12px;color:#6B6B80;border-bottom:1px solid #E4E4EC;padding:8px 2px}
 #coll-body .tn-w{min-width:0}
 #coll-body .tn{display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer}
 #coll-body .tn-t{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #coll-body .coll-show.open .tn .coll-chev{transform:rotate(90deg)}
-.ty{display:inline-block;border-radius:999px;padding:1px 9px;font-weight:700;font-size:13px;justify-self:start;white-space:nowrap;border:1px solid;text-decoration:none}
+.ty{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;border-radius:999px;padding:1px 9px;font-weight:700;font-size:13px;justify-self:start;white-space:nowrap;border:1px solid;text-decoration:none}
 .ty.yl{background:#EEEDFE;color:#3C3489;border-color:#B7B2E8}
 .ty.yn{background:#F1F1F5;color:#555;border-color:#DCDCEA}
 .ty.yw{background:#FFF1D6;color:#8A4B00;border-color:#F0C98A}
@@ -652,7 +652,7 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
 #coll-body .ct-tags .sw-cb i{font-size:15px}
 #coll-body .ct-tags .sw-q{width:38px;min-height:22px;font-size:12px;padding:1px 3px;border-radius:6px}
 #coll-body .ct-tags .sw-u{font-size:12px}
-@media(max-width:520px){#coll-body .tr{grid-template-columns:minmax(0,1fr) 62px 44px 34px;gap:6px;font-size:12.5px}#coll-body .ct-copy{display:none}.ty{padding:1px 6px;font-size:12px}}
+@media(max-width:520px){#coll-body .tr{grid-template-columns:minmax(0,1fr) 104px 40px 34px;gap:6px;font-size:12.5px}#coll-body .ct-copy{display:none}.ty{padding:1px 6px;font-size:12px}}
 #coll-body .coll-show-sum{cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 0 4px}
 .coll-show.open .coll-show-sum .coll-chev{transform:rotate(90deg)}
 #coll-body .coll-show:not(.open) .coll-sub{display:none}
@@ -5941,12 +5941,15 @@ function dvdSubInner(it){
   return `${mains.map(v=>dvdVerRow(it,v,false)).join('')||(extras.length?'':'<div style="font-size:12.5px;color:#aaa;padding:4px 0">還沒有卡司</div>')}${ep}${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}${addBtn}`;
 }
 function tblTag(it,txt,fn,style){return isReadOnly?`<span class="coll-tag" style="${style}">${txt}</span>`:`<button type="button" class="coll-tag" onclick="${fn}" style="${style}">${txt}</button>`}
-function tblRowHtml(it,g,first,dvd,pre){
+function tblRowHtml(it,g,first,dvd,siblings){
   const ro=isReadOnly,mt=ownMeta(it),url=safeUrl(it.url);
   const hasLink=dvd?(it.versions||[]).some(v=>safeUrl(v.url)||safeUrl(v.url1)||safeUrl(v.url2)):!!url;
   const cls=it.status==='pending'?'yw':(it.status==='have'&&hasLink?'yl':'yn');
-  const yr=esc(mt.year||'年度未填');
-  const yearEl=(!dvd&&url)?`<a class="ty ${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="開啟連結" onclick="event.stopPropagation()">${yr}</a>`:`<span class="ty ${cls}">${yr}</span>`;
+  // 同一年度有好幾筆 OST 時，年度後面接備註（例如 2025 - 멜로디），才分得出哪個是哪個
+  const note=(it.note||'').split('\n')[0].trim();
+  const yrTxt=(mt.year||'年度未填')+((!dvd&&siblings>1&&note)?' - '+note:'');
+  const yr=esc(yrTxt);
+  const yearEl=(!dvd&&url)?`<a class="ty ${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${yr}" onclick="event.stopPropagation()">${yr}</a>`:`<span class="ty ${cls}" title="${yr}">${yr}</span>`;
   const t=(g.m&&!isGuestMode)
     ?`<a href="javascript:void(0)" onclick="event.preventDefault();event.stopPropagation();collOpenCard('${g.m.id}')" style="color:#1A1A2E;text-decoration:none">${esc(g.title)}</a>`
     :esc(g.title);
@@ -5968,7 +5971,8 @@ function tblShowHtml(g,dvd){
   const items=g.blockList.flatMap(b=>b.items.map(x=>x.it));
   const key=(dvd?'s:':'o:')+g.key;
   const open=(collQuery.trim()||collOpenKeys.has(key))?' open':'';
-  return `<div class="coll-show${open}" data-key="${esc(key)}">${items.map((it,i)=>tblRowHtml(it,g,i===0,dvd)).join('')}</div>`;
+  const blockSize=new Map();g.blockList.forEach(b=>b.items.forEach(x=>blockSize.set(x.it,b.items.length)));
+  return `<div class="coll-show${open}" data-key="${esc(key)}">${items.map((it,i)=>tblRowHtml(it,g,i===0,dvd,blockSize.get(it)||1)).join('')}</div>`;
 }
 function tblHead(){return `<div class="tr th"><span>劇名</span><span>年度</span><span>季度</span><span></span></div>`}
 function collShowToggle(el){el.classList.toggle('open');if(collQuery.trim())return;const k=el.dataset.key;if(el.classList.contains('open')) collOpenKeys.add(k);else collOpenKeys.delete(k)}
