@@ -145,7 +145,7 @@ kind = "typo"（錯字）：錯別字、同音字／形近字用錯（例如把�
 kind = "unclear"（不通順）：語病、詞語搭配怪、語序錯誤、贅詞、缺了主詞或動詞讓人讀不懂、前後句接不起來。給一個「最小改動」的建議寫法。
 
 規則（非常重要）：
-1. 要仔細，每個句子都檢查，不要漏掉明顯的錯字。拿不準是不是錯字、而且不影響閱讀時，才不要列。
+1. 要非常仔細：一句一句、一個字一個字讀，寧可多標也不要漏掉明顯的錯字。特別留意這些常見問題：的／得／地、在／再、做／作、那／哪、他／她／它、以／已、象／像、帶／戴、座／坐、必須／必需、即／既、因該／應該、同音字（例如「劇請」「演計」「角式」）、形近字、少打或多打一個字、重複字、被打錯的注音符號、中英文夾雜時的拼字錯誤（英文單字拼錯也要標）、人名／劇名前後不一致。拿不準是不是錯字、而且不影響閱讀時，才不要列。
 2. 不要當成問題：口語、吐槽、語助詞、網路用語、刻意的誇張或搞笑寫法、顏文字（例如 ^^、(?)）、標點風格、韓文／英文／人名／劇名、個人用詞偏好。保留作者的語氣，不要改寫成書面語或制式影評。
 3. wrong 必須是心得裡「逐字」出現的片段，要包含被改動處前後各 2～6 個字的上下文，並且在全文中只出現一次；right 是同一片段改正後的樣子。typo 只能差在被改的那幾個字，其餘必須完全相同；unclear 也要盡量少改，其餘保持原樣。
 4. reason 用 15 字以內說明（例如「「局情」應為「劇情」」「語句不通順」）。
@@ -191,11 +191,26 @@ Deno.serve(async (req) => {
     const one = body.mode === "one";
 
     if (body.mode === "typo") {
-      const raw = await askModel(`【心得全文】\n${note}`, TYPO_SYSTEM);
-      const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
-      let parsed: { fixes?: unknown } = {};
-      try { parsed = JSON.parse(raw.slice(a, b + 1)); } catch { /* 解析失敗就當作沒有 */ }
-      return json({ fixes: validateFixes(parsed.fixes, note) });
+      // 長心得一次看不仔細：依段落切成約 500 字一塊，每塊各檢查一次（同時進行），再合併
+      const chunks: string[] = [];
+      let cur = "";
+      for (const par of note.split(/\n/)) {
+        if (cur && cur.length + par.length > 500) { chunks.push(cur); cur = ""; }
+        cur += (cur ? "\n" : "") + par;
+        while (cur.length > 700) { chunks.push(cur.slice(0, 600)); cur = cur.slice(600); }
+      }
+      if (cur.trim()) chunks.push(cur);
+      const results = await Promise.all(chunks.slice(0, 8).map(async (c) => {
+        try {
+          const raw = await askModel(`【這是心得的其中一段，請逐字逐句檢查】\n${c}`, TYPO_SYSTEM);
+          const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+          const parsed = JSON.parse(raw.slice(a, b + 1)) as { fixes?: unknown };
+          return validateFixes(parsed.fixes, note);
+        } catch { return []; }
+      }));
+      const seen = new Set<string>();
+      const all = results.flat().filter((f) => (seen.has(f.wrong) ? false : (seen.add(f.wrong), true)));
+      return json({ fixes: all.slice(0, 60) });
     }
 
     let ask = `作品：${name}\n\n【心得全文】\n${note}\n\n`;

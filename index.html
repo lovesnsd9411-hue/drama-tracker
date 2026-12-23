@@ -6960,7 +6960,7 @@ function toxicityOf(d){
 // 一鍵把「目前這部劇」的基本資料畫成 4:5 圖片（1080×1350）：只放劇本身的資料，
 // 不含演員／導演／編劇的其他作品。海報直接用這部劇已存的海報。
 // 第 2 頁起是「LAB OBSERVATION｜觀察紀錄」：把 AI 整理、使用者確認過的心得摘錄排成紀錄本頁面。
-let sharePages=[],shareCardIdx=0,shareCardDramaId=null,shareCardBaseName='',shareThemeId='apricot',shareCardPoster=null;
+let sharePages=[],shareCardIdx=0,shareCardDramaId=null,shareCardBaseName='',shareThemeId='cream',shareCardPoster=null;
 // 分享卡片配色（分享卡片＋觀察紀錄頁共用）；選擇會存在 d.shareTheme，電腦選好手機也一樣
 const SHARE_THEMES=[
   {id:'cream',name:'米白',bg:'#f6f1e7',ink:'#2a2622',muted:'#5e564b',chip:'#e9e1d0',rule:'#d6ccb8',poster:'#e2d9c6',lab:{bg:'#f2ecd9',accent:'#5f6e32',ink:'#3b2a1e',muted:'#6e5a48'}},
@@ -6971,7 +6971,7 @@ const SHARE_THEMES=[
   {id:'lavender',name:'薰衣草',bg:'#ece8f3',ink:'#2b2538',muted:'#665f78',chip:'#dcd5e8',rule:'#c6bdd8',poster:'#d6cfe4',lab:{bg:'#ece8f3',accent:'#6b4fa0',ink:'#2b2538',muted:'#665f78'}},
   {id:'night',name:'夜墨',dark:true,bg:'#1f1d1a',ink:'#f0e9da',muted:'#b3a994',chip:'#343029',rule:'#4a453b',poster:'#2e2b26',lab:{bg:'#1f1d1a',accent:'#c9d49a',ink:'#f0e9da',muted:'#b3a994'}}
 ];
-function shareThemeOf(id){return SHARE_THEMES.find(t=>t.id===id)||SHARE_THEMES.find(t=>t.id==='apricot')}   // 預設杏橘
+function shareThemeOf(id){return SHARE_THEMES.find(t=>t.id===id)||SHARE_THEMES.find(t=>t.id==='cream')}   // 預設米白
 const STAMP_LIGHT={'#4d6b2f':'#a8c878','#8a5d0a':'#e0b45a','#b5532f':'#e8896a','#7a1f1f':'#e07070','#c62828':'#ff7b72'};
 function stampColor(tox,th){return th.dark?(STAMP_LIGHT[tox.color]||tox.color):tox.color}
 // 全站字體：粉圓體（jf-openhuninn，沒有韓文字，韓文會自動退回系統字體）
@@ -7177,7 +7177,7 @@ function labContentTop(nameLines,hasOrig){ return 112+nameLines*42+(hasOrig?26:0
 function labLineH(fs){ return Math.round(fs*1.72); }
 
 // 依文字長度自動排版：先找「整份放得進 1 頁」的最大字級（短內容字放大、少留白）；
-// 放不進 1 頁就固定用最小字級 20px 分頁，不再縮小。單則太長會跨頁並標「（續）」。
+// 放不進 1 頁就固定用最小字級 24px 分頁，整段移到下一頁，不再縮小。單則太長會跨頁並標「（續）」。
 function layoutLabPages(items,nameLines,hasOrig,fs){
   const TEXT_W=720-LAB_TEXT_X-LAB_X-4,LH=labLineH(fs);
   const top=labContentTop(nameLines,hasOrig);
@@ -7188,6 +7188,9 @@ function layoutLabPages(items,nameLines,hasOrig,fs){
   const newPage=()=>{pages.push([]);y=top};
   blocks.forEach(b=>{
     let lines=b.lines.slice(),cont=false;
+    // 這一段放不進目前這頁剩下的空間，但自己一整段放得進一頁：整段移到下一頁，不要硬切在兩頁
+    const need=LAB_TAGH+lines.length*LH, emptyRoom=LAB_BOTTOM-top;
+    if(pages[pages.length-1].length&&y+need>LAB_BOTTOM&&need<=emptyRoom) newPage();
     while(lines.length){
       let fit=Math.floor((LAB_BOTTOM-y-LAB_TAGH)/LH);
       if(fit<Math.min(2,lines.length)){
@@ -7289,8 +7292,8 @@ function drawLabPages(d,items,th){
   m.font=`400 16px ${SHARE_SANS}`;
   const orig=d.orig?shareWrap(m,d.orig,720-LAB_X*2-130,1)[0]:'';
   // 從大到小找第一個能整份放進 1 頁的字級；都放不進去就用最小字級 20 分頁
-  let fs=20,pages=null;
-  for(const f of [34,32,30,28,26,25,24,23,22,21]){
+  let fs=24,pages=null;
+  for(const f of [34,32,30,28,26,25,24]){
     const p=layoutLabPages(items,nameLines.length,!!orig,f);
     if(p.length===1){fs=f;pages=p;break}
   }
@@ -7635,7 +7638,7 @@ async function labRegenOne(i){
 
 // ===== 錯字檢查（先標示、經確認才修改；修改時同步更新原始心得與 AI 整理文字） =====
 // 內建清單：只收「幾乎不會有爭議」的錯字，AI 可用時會再做更完整的檢查。
-const TYPO_DICT=[['局情','劇情'],['劇請','劇情'],['劇晴','劇情'],['演計','演技'],['演伎','演技'],['角式','角色'],['己經','已經'],['以經','已經'],['因該','應該'],['甚致','甚至'],['在加上','再加上'],['在次','再次'],['演枝','演技'],['劇清','劇情'],['ㄧ','一'],['既使','即使'],['孰悉','熟悉'],['凖備','準備']];
+const TYPO_DICT=[['局情','劇情'],['劇請','劇情'],['劇晴','劇情'],['演計','演技'],['演伎','演技'],['角式','角色'],['己經','已經'],['以經','已經'],['因該','應該'],['甚致','甚至'],['在加上','再加上'],['在次','再次'],['演枝','演技'],['劇清','劇情'],['ㄧ','一'],['既使','即使'],['孰悉','熟悉'],['凖備','準備'],['做品','作品'],['做者','作者'],['在見','再見'],['再於','在於'],['一但','一旦'],['迫不急待','迫不及待'],['不已為然','不以為然'],['按耐','按捺'],['必需要','必須要'],['劇倩','劇情'],['劇靜','劇情'],['演譯','演繹'],['詮譯','詮釋'],['詮是','詮釋'],['浮筆','伏筆'],['符筆','伏筆'],['節湊','節奏'],['結湊','節奏'],['編巨','編劇'],['編據','編劇'],['導眼','導演'],['到演','導演'],['道演','導演'],['配角色','配角'],['主腳','主角'],['配腳','配角'],['劇木','劇本'],['期代','期待'],['其待','期待'],['敢動','感動'],['感洞','感動'],['推淚','催淚'],['看完了了','看完了'],['終於於','終於'],['雖然然','雖然'],['但是是','但是'],['因為為','因為'],['所以以','所以'],['可是是','可是'],['如果果','如果'],['覺的','覺得'],['值的','值得'],['變的','變得'],['顯的','顯得'],['使的','使得'],['不的不','不得不'],['怎摩','怎麼'],['怎磢','怎麼'],['什摸','什麼'],['那麼麼','那麼'],['沒又','沒有'],['有點點','有點'],['的時候候','的時候'],['其時','其實'],['其寔','其實'],['而且且','而且'],['然後後','然後'],['雖說說','雖說'],['難怪怪','難怪']];
 let typoState=null; // {id, fixes:[{idx,wrong,right,reason,checked}], notice}
 
 function typoLocal(note){
@@ -7755,6 +7758,38 @@ function typoApply(){
   if(dm&&dm.classList.contains('open')&&typeof openDetail==='function') openDetail(d.id);   // 詳情頁上的心得也跟著更新
 }
 
+// ===== 電腦「確認並匯出」後，其他裝置（手機）跳出「可下載圖片」的提示 =====
+// 判斷方式：d.labNote.updatedAt 比這台裝置上次看過的新，就顯示提示；第一次執行時舊資料都當作看過，不會一次跳一堆。
+const LAB_SEEN_KEY='lab-export-seen';
+function labSeenMap(){try{return JSON.parse(localStorage.getItem(LAB_SEEN_KEY)||'null')}catch(e){return null}}
+function labExportSeen(id,t){try{const m=labSeenMap()||{};m[id]=t;localStorage.setItem(LAB_SEEN_KEY,JSON.stringify(m))}catch(e){}}
+function checkLabExports(){
+  try{
+    if(isGuestMode||isReadOnly||!Array.isArray(db)||!db.length) return;
+    let m=labSeenMap();
+    if(!m){m={};db.forEach(d=>{if(d.labNote&&d.labNote.updatedAt) m[d.id]=d.labNote.updatedAt});localStorage.setItem(LAB_SEEN_KEY,JSON.stringify(m));return}
+    const fresh=db.filter(d=>d.labNote&&d.labNote.items&&d.labNote.items.length&&d.labNote.updatedAt>(m[d.id]||0));
+    const old=document.getElementById('lab-export-banner');
+    if(!fresh.length){if(old) old.remove();return}
+    const d=fresh.sort((a,b)=>b.labNote.updatedAt-a.labNote.updatedAt)[0];
+    if(old&&old.dataset.id===String(d.id)&&old.dataset.t===String(d.labNote.updatedAt)) return;
+    if(old) old.remove();
+    const el=document.createElement('div');
+    el.id='lab-export-banner';el.dataset.id=d.id;el.dataset.t=d.labNote.updatedAt;
+    el.style.cssText='position:fixed;left:12px;right:12px;bottom:14px;z-index:99990;background:#3C3489;color:#fff;border-radius:14px;padding:.7rem .85rem;display:flex;align-items:center;gap:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);font-size:13.5px;line-height:1.5;max-width:520px;margin:0 auto';
+    el.innerHTML=`<div style="flex:1;min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">《${esc(d.name||'')}》的圖片已匯出</div><div style="font-size:12px;opacity:.85">${fresh.length>1?'還有 '+(fresh.length-1)+' 部也有新匯出，':''}點「下載」存到這支手機</div></div><button type="button" id="lab-banner-dl" style="background:#fff;color:#3C3489;border:0;border-radius:10px;padding:.45rem .8rem;font-weight:600;font-family:inherit;cursor:pointer">下載</button><button type="button" id="lab-banner-x" style="background:none;border:0;color:#fff;font-size:20px;line-height:1;cursor:pointer;padding:0 .2rem" aria-label="略過">×</button>`;
+    document.body.appendChild(el);
+    document.getElementById('lab-banner-x').onclick=()=>{labExportSeen(d.id,d.labNote.updatedAt);el.remove();checkLabExports()};
+    document.getElementById('lab-banner-dl').onclick=async()=>{
+      labExportSeen(d.id,d.labNote.updatedAt);el.remove();
+      try{await openShareCard(d.id);if(sharePages.length>1) saveAllSharePages()}catch(e){}
+      checkLabExports();
+    };
+  }catch(e){}
+}
+setInterval(checkLabExports,5000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible') setTimeout(checkLabExports,1500)});
+
 function labCancel(){labDraft=null;closeModal('lab-note-modal')}
 
 async function labConfirm(){
@@ -7763,6 +7798,7 @@ async function labConfirm(){
   const items=L.items.filter(x=>(x.excerpt||'').trim()).map(x=>({cat:x.cat,excerpt:x.excerpt.trim(),source:x.source||''}));
   if(!items.length){alert('至少需要一則內容才能匯出');return}
   d.labNote={items,noteHash:labHash(d.note),updatedAt:Date.now()};   // 獨立欄位，不動 d.note
+  labExportSeen(d.id,d.labNote.updatedAt);   // 這台自己匯出的，不用再提醒自己
   save();
   labDraft=null;closeModal('lab-note-modal');
   try{await buildSharePages(d,1)}
