@@ -631,7 +631,7 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
 #coll-body .coll-item-main{display:grid;grid-template-columns:78px 60px 62px 62px minmax(60px,1fr) auto;gap:8px;align-items:center;font-size:13px;color:#333}
 #coll-body .coll-item.dvd .coll-item-main{grid-template-columns:78px 60px 62px 62px 62px minmax(60px,1fr) auto}
 #coll-body .coll-show{border-bottom:1px solid #ECECF2}
-#coll-body .tr{display:grid;grid-template-columns:minmax(0,1fr) 150px 70px 60px;gap:8px;align-items:center;padding:9px 2px;font-size:13.5px;color:#333}
+#coll-body .tr{display:grid;grid-template-columns:minmax(0,1fr) 150px 70px 80px;gap:8px;align-items:center;padding:9px 2px;font-size:13.5px;color:#333}
 #coll-body .tr.th{font-size:12px;color:#6B6B80;border-bottom:1px solid #E4E4EC;padding:8px 2px}
 #coll-body .tn-w{min-width:0}
 #coll-body .tn{display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer}
@@ -652,14 +652,17 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
 #coll-body .ct-tags .sw-cb i{font-size:15px}
 #coll-body .ct-tags .sw-q{width:38px;min-height:22px;font-size:12px;padding:1px 3px;border-radius:6px}
 #coll-body .ct-tags .sw-u{font-size:12px}
-@media(max-width:520px){#coll-body .tr{grid-template-columns:minmax(0,1fr) 104px 40px 34px;gap:6px;font-size:12.5px}#coll-body .ct-copy{display:none}.ty{padding:1px 6px;font-size:12px}}
+@media(max-width:520px){#coll-body .tr{grid-template-columns:minmax(0,1fr) 104px 40px 52px;gap:6px}gap:6px;font-size:12.5px}#coll-body .ct-copy{display:none}.ty{padding:1px 6px;font-size:12px}}
 #coll-body .coll-show-sum{cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 0 4px}
 .coll-show.open .coll-show-sum .coll-chev{transform:rotate(90deg)}
 #coll-body .coll-show:not(.open) .coll-sub{display:none}
 #coll-body .ty-out{display:block;min-width:0;justify-self:start;max-width:100%}
-#coll-body .ty-in{display:none;flex:0 0 auto;min-width:0}
-#coll-body .coll-show.open .ty-out{visibility:hidden}
-#coll-body .coll-show.open .ty-in{display:inline-flex}
+#coll-body .coll-show .coll-sub.os{display:grid;grid-template-columns:minmax(0,1fr) 150px 70px 80px;gap:8px;align-items:center;margin:0 -6px 8px;padding:5px 8px;font-size:13.5px;color:#333}
+#coll-body .coll-sub.os .ct-tags{flex-wrap:wrap;overflow:visible;padding:2px 0}
+#coll-body .coll-sub.os .os-y{min-width:0}
+#coll-body .coll-show.open .tr.os .ty-out,#coll-body .coll-show.open .tr.os .ts-out,#coll-body .coll-show.open .tr.os .ct-acts{visibility:hidden}
+#coll-body .coll-show.open .tr.nf{display:none}
+@media(max-width:520px){#coll-body .coll-show .coll-sub.os{grid-template-columns:minmax(0,1fr) 104px 40px 52px;gap:6px 6px;font-size:12.5px}#coll-body .coll-sub.os .ct-tags{grid-column:1/-1}#coll-body .coll-sub.os .os-y{grid-column:2}#coll-body .coll-sub.os .os-y:before{content:'';}#coll-body .coll-sub.os .ct-copy{display:none}}
 #coll-body .coll-epitem{display:inline-flex;align-items:center;gap:1px}
 #coll-body .coll-plain.sm{font-size:12px;padding:2px 3px;opacity:.55}
 #coll-body .coll-epname i{font-size:11px;margin-right:3px}
@@ -5953,7 +5956,7 @@ function tblRowHtml(it,g,first,dvd,siblings){
   const note=(it.note||'').split('\n')[0].trim();
   const yrTxt=(mt.year||'年度未填')+((!dvd&&siblings>1&&note)?' - '+note:'');
   const yr=esc(yrTxt);
-  const yearEl=(!dvd&&url)?`<a class="ty ${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${yr}" onclick="event.stopPropagation()">${yr}</a>`:`<span class="ty ${cls}" title="${yr}">${yr}</span>`;
+  const yearEl=(!dvd&&url)?`<a class="ty ${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${yr}" onclick="event.stopPropagation()">🔗${yr}</a>`:`<span class="ty ${cls}" title="${yr}">${yr}</span>`;
   const t=(g.m&&!isGuestMode)
     ?`<a href="javascript:void(0)" onclick="event.preventDefault();event.stopPropagation();collOpenCard('${g.m.id}')" style="color:#1A1A2E;text-decoration:none">${esc(g.title)}</a>`
     :esc(g.title);
@@ -5962,13 +5965,14 @@ function tblRowHtml(it,g,first,dvd,siblings){
   const how=tblTag(it,esc(it.how||'取得方式'),`ownPickHow(event,'${it.id}')`,it.how?'background:#F1F1F5;color:#555':'background:#fff;color:#aaa;border:1px dashed #CFCFDC');
   const acts=ro?'':`<button class="coll-plain ct-copy" onclick="ownDup('${it.id}')" aria-label="複製" title="複製這一筆"><i class="ti ti-copy"></i></button><button class="coll-plain" onclick="ownEdit('${it.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button>`;
   const rowYear=dvd?yearEl:`<span class="ty-out">${yearEl}</span>`;
-  const row=`<div class="tr"><div class="tn-w">${name}</div>${rowYear}<span>${esc(mt.season||'')}</span><span class="ct-acts">${acts}</span></div>`;
+  const row=`<div class="tr${dvd?'':' os'}${first?'':' nf'}"><div class="tn-w">${name}</div>${rowYear}<span class="ts-out">${esc(mt.season||'')}</span><span class="ct-acts">${acts}</span></div>`;
   let sub;
   if(dvd){
     sub=`<div class="coll-sub"><div class="ct-tags">${fmt}${how}${swapHtml('own',it)}</div>${dvdSubInner(it)}</div>`;
   }else{
     const del=ro?'':`<button class="coll-plain" onclick="ownDel('${it.id}')" aria-label="刪除" title="刪除這個品項" style="color:#B91C1C"><i class="ti ti-trash"></i></button>`;
-    sub=`<div class="coll-sub"><div class="ct-tags"><span class="ty-in">${yearEl}</span>${tblTag(it,statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${tblTag(it,REC_LABEL[it.rec||''],`ownPickRec(event,'${it.id}')`,REC_STYLE[it.rec||''])}${fmt}${how}${swapHtml('own',it)}<span style="margin-left:auto">${del}</span></div>${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}</div>`;
+    // 展開時：狀態 形式 取得 可交換 ｜ 年度連結 季度 工具按鈕，全部排在同一個灰色格子裡（欄位對齊上面的標題列）
+    sub=`<div class="coll-sub os"><div class="ct-tags">${tblTag(it,statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${tblTag(it,REC_LABEL[it.rec||''],`ownPickRec(event,'${it.id}')`,REC_STYLE[it.rec||''])}${fmt}${how}${swapHtml('own',it)}</div><span class="os-y">${yearEl}</span><span class="os-s">${esc(mt.season||'')}</span><span class="ct-acts">${acts}${del}</span>${it.note?`<div class="coll-note" style="grid-column:1/-1">${esc(it.note)}</div>`:''}</div>`;
   }
   return row+sub;
 }
