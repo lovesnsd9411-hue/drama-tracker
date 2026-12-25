@@ -656,6 +656,10 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
 #coll-body .coll-show-sum{cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 0 4px}
 .coll-show.open .coll-show-sum .coll-chev{transform:rotate(90deg)}
 #coll-body .coll-show:not(.open) .coll-sub{display:none}
+#coll-body .ty-out{display:block;min-width:0;justify-self:start;max-width:100%}
+#coll-body .ty-in{display:none;flex:0 0 auto;min-width:0}
+#coll-body .coll-show.open .ty-out{visibility:hidden}
+#coll-body .coll-show.open .ty-in{display:inline-flex}
 #coll-body .coll-epitem{display:inline-flex;align-items:center;gap:1px}
 #coll-body .coll-plain.sm{font-size:12px;padding:2px 3px;opacity:.55}
 #coll-body .coll-epname i{font-size:11px;margin-right:3px}
@@ -5957,13 +5961,14 @@ function tblRowHtml(it,g,first,dvd,siblings){
   const fmt=tblTag(it,FORMAT_LABEL[it.format||'']||'形式',`ownPickFormat(event,'${it.id}')`,FORMAT_STYLE[it.format||'']);
   const how=tblTag(it,esc(it.how||'取得方式'),`ownPickHow(event,'${it.id}')`,it.how?'background:#F1F1F5;color:#555':'background:#fff;color:#aaa;border:1px dashed #CFCFDC');
   const acts=ro?'':`<button class="coll-plain ct-copy" onclick="ownDup('${it.id}')" aria-label="複製" title="複製這一筆"><i class="ti ti-copy"></i></button><button class="coll-plain" onclick="ownEdit('${it.id}')" aria-label="編輯" title="編輯"><i class="ti ti-edit"></i></button>`;
-  const row=`<div class="tr"><div class="tn-w">${name}</div>${yearEl}<span>${esc(mt.season||'')}</span><span class="ct-acts">${acts}</span></div>`;
+  const rowYear=dvd?yearEl:`<span class="ty-out">${yearEl}</span>`;
+  const row=`<div class="tr"><div class="tn-w">${name}</div>${rowYear}<span>${esc(mt.season||'')}</span><span class="ct-acts">${acts}</span></div>`;
   let sub;
   if(dvd){
     sub=`<div class="coll-sub"><div class="ct-tags">${fmt}${how}${swapHtml('own',it)}</div>${dvdSubInner(it)}</div>`;
   }else{
     const del=ro?'':`<button class="coll-plain" onclick="ownDel('${it.id}')" aria-label="刪除" title="刪除這個品項" style="color:#B91C1C"><i class="ti ti-trash"></i></button>`;
-    sub=`<div class="coll-sub"><div class="ct-tags">${tblTag(it,statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${tblTag(it,REC_LABEL[it.rec||''],`ownPickRec(event,'${it.id}')`,REC_STYLE[it.rec||''])}${fmt}${how}${swapHtml('own',it)}<span style="margin-left:auto">${del}</span></div>${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}</div>`;
+    sub=`<div class="coll-sub"><div class="ct-tags"><span class="ty-in">${yearEl}</span>${tblTag(it,statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${tblTag(it,REC_LABEL[it.rec||''],`ownPickRec(event,'${it.id}')`,REC_STYLE[it.rec||''])}${fmt}${how}${swapHtml('own',it)}<span style="margin-left:auto">${del}</span></div>${it.note?`<div class="coll-note">${esc(it.note)}</div>`:''}</div>`;
   }
   return row+sub;
 }
