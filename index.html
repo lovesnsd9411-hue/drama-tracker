@@ -638,6 +638,10 @@ body.guest-collection-only .coll-close-btn,body.guest-collection-only .coll-shar
 #coll-body .tn-t{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #coll-body .coll-show.open .tn .coll-chev{transform:rotate(90deg)}
 .ty{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;border-radius:999px;padding:1px 9px;font-weight:700;font-size:13px;justify-self:start;white-space:nowrap;border:1px solid;text-decoration:none}
+.ty{font-family:'jf-openhuninn','Nunito','PingFang TC','Microsoft JhengHei',sans-serif;line-height:1.5;display:inline-flex;align-items:center;vertical-align:middle}
+.ty-i{font-size:11px;margin-right:4px;line-height:1;font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}
+.ty-d{font-size:1.1em;line-height:1.3}
+.ty-n{white-space:pre;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ty.yl{background:#EEEDFE;color:#3C3489;border-color:#B7B2E8}
 .ty.yn{background:#F1F1F5;color:#555;border-color:#DCDCEA}
 .ty.yw{background:#FFF1D6;color:#8A4B00;border-color:#F0C98A}
@@ -5955,9 +5959,11 @@ function tblRowHtml(it,g,first,dvd,siblings){
   const cls=it.status==='pending'?'yw':(it.status==='have'&&hasLink?'yl':'yn');
   // 同一年度有好幾筆 OST 時，年度後面接備註（例如 2025 - 멜로디），才分得出哪個是哪個
   const note=(it.note||'').split('\n')[0].trim();
-  const yrTxt=(mt.year||'年度未填')+((!dvd&&siblings>1&&note)?' - '+note:'');
+  const yrTxt=(mt.year||'年度未填')+((!dvd&&note)?' - '+note:'');
   const yr=esc(yrTxt);
-  const yearEl=(!dvd&&url)?`<a class="ty ${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${yr}" onclick="event.stopPropagation()">🔗${yr}</a>`:`<span class="ty ${cls}" title="${yr}">${yr}</span>`;
+  // 年度數字、備註分開包起來：粉圓體沒有韓文，韓文會退回系統字體，數字要放大一點才跟韓文一樣大
+  const yrHtml=(!dvd&&note)?`<span class="ty-d">${esc(mt.year||'年度未填')}</span><span class="ty-n"> - ${esc(note)}</span>`:`<span class="ty-d">${yr}</span>`;
+  const yearEl=(!dvd&&url)?`<a class="ty ${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${yr}" onclick="event.stopPropagation()"><span class="ty-i">🔗</span>${yrHtml}</a>`:`<span class="ty ${cls}" title="${yr}">${yrHtml}</span>`;
   const t=(g.m&&!isGuestMode)
     ?`<a href="javascript:void(0)" onclick="event.preventDefault();event.stopPropagation();collOpenCard('${g.m.id}')" style="color:#1A1A2E;text-decoration:none">${esc(g.title)}</a>`
     :esc(g.title);
@@ -5973,7 +5979,7 @@ function tblRowHtml(it,g,first,dvd,siblings){
   }else{
     const del=ro?'':`<button class="coll-plain" onclick="ownDel('${it.id}')" aria-label="刪除" title="刪除這個品項" style="color:#B91C1C"><i class="ti ti-trash"></i></button>`;
     // 展開時：狀態 形式 取得 可交換 ｜ 年度連結 季度 工具按鈕，全部排在同一個灰色格子裡（欄位對齊上面的標題列）
-    sub=`<div class="coll-sub os"><div class="ct-tags">${tblTag(it,statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${tblTag(it,REC_LABEL[it.rec||''],`ownPickRec(event,'${it.id}')`,REC_STYLE[it.rec||''])}${fmt}${how}${swapHtml('own',it)}</div><span class="os-y">${yearEl}</span><span class="os-s">${esc(mt.season||'')}</span><span class="ct-acts">${acts}${del}</span>${it.note?`<div class="coll-note" style="grid-column:1/-1">${esc(it.note)}</div>`:''}</div>`;
+    sub=`<div class="coll-sub os"><div class="ct-tags">${tblTag(it,statusLabel(it),`ownPickStatus(event,'${it.id}')`,STATUS_STYLE[it.status||''])}${tblTag(it,REC_LABEL[it.rec||''],`ownPickRec(event,'${it.id}')`,REC_STYLE[it.rec||''])}${fmt}${how}${swapHtml('own',it)}</div><span class="os-y">${yearEl}</span><span class="os-s">${esc(mt.season||'')}</span><span class="ct-acts">${acts}${del}</span></div>`;
   }
   return row+sub;
 }
