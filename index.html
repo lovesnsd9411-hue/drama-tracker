@@ -6362,7 +6362,7 @@ function photoMeta(it){
   const m=it.musicalId?db.find(d=>d.id===it.musicalId):null;
   const se=(m&&it.seasonId)?(getMusicalSeasons(m).find(x=>x.id===it.seasonId)||null):null;
   const season=se?[seasonYearLabel(m,se),se.name].filter(Boolean).join(' '):(it.season||'');
-  return {m,title:m?m.name:(it.title||''),season};
+  return {m,title:m?m.name:(it.title||(it.pend?'（待整理）':'')),season};
 }
 function photoImgHtml(it){
   // 統一用小卡比例（2:3）：比較大或比較長的照片完整縮進去，空出來的地方補白底
@@ -6426,7 +6426,8 @@ function photoIdsRef(list){const k='k'+(++photoIdsKey);photoIdsStore[k]=list.map
 function photoFiltered(){
   const q=photoQuery.trim().toLowerCase();
   let list=photoList.slice().sort(photoSortFn);
-  if(photoKind!=='all') list=list.filter(x=>x.kind===photoKind);
+  if(photoKind==='pend') list=list.filter(x=>x.pend);
+  else if(photoKind!=='all') list=list.filter(x=>x.kind===photoKind);
   if(q) list=list.filter(x=>{const mt=photoMeta(x);return [mt.title,(mt.m&&mt.m.orig)||'',mt.season,x.kind,x.how,x.note||'',(x.cast||[]).join(' ')].join(' ').toLowerCase().includes(q)});
   return list;
 }
@@ -6440,8 +6441,8 @@ function renderPhotos(listOnly){
   const el=document.getElementById('photo-list');
   if(listOnly&&el){el.innerHTML=grid;return}
   const nShows=new Set(photoList.map(x=>x.musicalId||x.title||'')).size;
-  body.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem"><div style="font-size:13px;color:#5F5F75">${nShows} 部劇・${photoList.length} 張</div></div>
-  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',photoList.length)}${PHOTO_KINDS.map(k=>chip(k,k,cnt(k))).join('')}</div>
+  body.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem"><div style="font-size:13px;color:#5F5F75">${nShows} 部劇・${photoList.length} 張</div>${isReadOnly?'':`<button type="button" onclick="document.getElementById('photo-batch-in').click()" style="border:1px solid #CFCFE0;background:#fff;font-family:inherit;cursor:pointer;padding:5px 12px;border-radius:10px;font-size:13px;color:#3C3489"><i class="ti ti-photos"></i> 批次上傳多張</button><input type="file" id="photo-batch-in" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple style="display:none" onchange="photoBatchFiles(event)">`}<span id="photo-batch-st" style="font-size:12.5px;color:#7C6FE0"></span></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem">${chip('all','全部',photoList.length)}${photoList.some(x=>x.pend)?chip('pend','待整理',photoList.filter(x=>x.pend).length):''}${PHOTO_KINDS.map(k=>chip(k,k,cnt(k))).join('')}</div>
   <div style="display:flex;gap:8px;margin-bottom:.9rem"><input type="text" aria-label="搜尋" placeholder="搜尋劇名、季度、取得方式…" value="${esc(photoQuery)}" oninput="photoQuery=this.value;renderPhotos(true)" autocomplete="off" style="flex:1;padding:.55rem .8rem;border:1px solid #E0E0EE;border-radius:12px;font-size:14px">${isReadOnly?'':`<button class="btn-primary" onclick="photoOpenForm()" style="white-space:nowrap"><i class="ti ti-plus"></i> 新增</button>`}</div>
   <div id="photo-list">${grid}</div>`;
 }
@@ -6566,6 +6567,25 @@ async function photoUploadFile(file){
   if(url&&photoDraft){photoDraft.url=url;photoRenderForm()}
   else if(st) st.textContent='';
 }
+// 批次上傳：一次選很多張，每張變成一個「待整理」的小卡品項，之後（例如在電腦上）再一張一張編輯劇名、種類
+async function photoBatchFiles(ev){
+  const files=[...(ev.target.files||[])].filter(f=>!f.type||f.type.startsWith('image/'));ev.target.value='';
+  if(!files.length||isReadOnly) return;
+  const st=()=>document.getElementById('photo-batch-st');
+  let ok=0;
+  for(let i=0;i<files.length;i++){
+    if(st()) st().textContent=`上傳中 ${i+1} / ${files.length}…`;
+    const f=await photoShrink(files[i]);
+    const url=await uploadImageFile(f);
+    if(!url) break;   // 失敗（已跳出提示）就停下，已上傳的保留
+    photoList.push({id:uid(),addedAt:Date.now()+i,url,musicalId:null,seasonId:null,title:'',season:'',kind:'其他',how:'',note:'',count:'',pend:true});
+    ok++;
+    if(ok%5===0) save();
+  }
+  if(ok){save();photoKind='pend'}
+  renderPhotos();
+  const el=st();if(el) el.textContent=ok?`已新增 ${ok} 張，在「待整理」裡編輯`:'';
+}
 function photoFile(ev){const f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f) return;if(f.type&&!f.type.startsWith('image/')){alert('這不是圖片檔，請選 JPG／PNG／WebP／HEIC 圖片');return}photoUploadFile(f)}
 async function photoPasteBtn(){
   try{
@@ -6589,7 +6609,7 @@ function photoSave(){
   const m=d.musicalId?db.find(x=>x.id===d.musicalId):null;
   const data={url:d.url,musicalId:d.musicalId||null,seasonId:m?(d.seasonId||null):null,title:m?'':(d.title||'').trim(),season:m?'':(d.season||'').trim(),kind:d.kind||'拍立得',how:(d.how||'').trim(),note:(d.note||'').trim(),count:(parseInt(d.count,10)>1?String(parseInt(d.count,10)):''),pub:(d.kind==='拍立得'&&!!d.pub),cast:(d.cast||[]).slice()};
   if(!m&&!data.title){alert('請選一部音樂劇，或填劇名');return}
-  if(photoEditId){const i=photoList.findIndex(x=>x.id===photoEditId);if(i>=0) photoList[i]={...photoList[i],...data}}
+  if(photoEditId){const i=photoList.findIndex(x=>x.id===photoEditId);if(i>=0){photoList[i]={...photoList[i],...data};delete photoList[i].pend}}
   else photoList.push({id:uid(),addedAt:Date.now(),...data});
   if(m){photoCardTabs[m.id]=data.kind;ownCardTabs[m.id]='photo'}
   save();photoCloseForm();photoRefresh();if(actorCardCurrentName&&document.getElementById('actor-card-bg').classList.contains('open')) actorPhotosRefresh(actorCardCurrentName);
