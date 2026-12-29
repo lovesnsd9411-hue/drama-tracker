@@ -148,6 +148,10 @@ input,select,textarea,button{font-family:inherit}
 .sw-line{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap}
 .sw-q{width:46px;padding:3px 6px;border:1px solid #CFCFE0;border-radius:7px;font-size:13px;font-family:inherit;min-height:26px;box-sizing:border-box;text-align:center}
 .sw-u,.sw-ro{font-size:13px;color:#4A4A5E}
+.sw-ns{display:inline-flex;gap:5px;flex-wrap:wrap}
+.sw-n{min-width:28px;height:28px;padding:0 7px;border:1px solid #CFCFE0;border-radius:8px;background:#fff;color:#3C3489;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.sw-n.on{background:#3C3489;border-color:#3C3489;color:#fff}
+#coll-body .ct-tags .sw-n{min-width:22px;height:22px;font-size:12px;padding:0 5px;border-radius:6px}
 .sw-dark .sw-cb{background:transparent;border-color:#6B6B80;color:#E4E4EE}
 .sw-dark .sw-cb i{color:#C9C9D6}
 .sw-dark .sw.on .sw-cb{background:#3C3489;border-color:#B7B2E8;color:#fff}
@@ -5823,7 +5827,7 @@ function swapHtml(t,it){
   const on=!!it.swap,q=esc(it.swapQty||(it.swap?'1':''));
   const fixed1=(t==='photo'&&it.kind==='拍立得');
   if(isReadOnly) return (on?`<span class="sw on"><span class="sw-cb"><i class="ti ti-square-check-filled"></i> 可交換</span>${q?`<span class="sw-ro">${q} ${unit}</span>`:''}</span>`:'');
-  return `<span class="sw-line"><span class="sw${on?' on':''}"><button type="button" class="sw-cb" role="checkbox" aria-checked="${on}" onclick="event.stopPropagation();swapToggle('${t}','${it.id}')"><i class="ti ti-square${on?'-check-filled':''}"></i><span class="sw-lb"> 可交換</span></button>${on&&fixed1?`<span class="sw-u">1 張</span>`:on?`<input type="number" inputmode="numeric" min="0" class="sw-q" value="${q}" placeholder="數量" aria-label="可交換數量" onclick="event.stopPropagation()" onchange="swapQty('${t}','${it.id}',this.value)"><span class="sw-u">${unit}</span>`:''}</span></span>`;
+  return `<span class="sw-line"><span class="sw${on?' on':''}"><button type="button" class="sw-cb" role="checkbox" aria-checked="${on}" onclick="event.stopPropagation();swapToggle('${t}','${it.id}')"><i class="ti ti-square${on?'-check-filled':''}"></i><span class="sw-lb"> 可交換</span></button>${on&&fixed1?`<span class="sw-u">1 張</span>`:on?`<span class="sw-ns">${Array.from({length:Math.min(Math.max(swapCnt(it),parseInt(it.swapQty,10)||1),30)},(_,i)=>i+1).map(n=>`<button type="button" class="sw-n${String(n)===String(it.swapQty||'1')?' on':''}" onclick="event.stopPropagation();swapPick('${t}','${it.id}',${n})" aria-label="可交換 ${n} ${unit}">${n}</button>`).join('')}</span><span class="sw-u">${unit}</span>`:''}</span></span>`;
 }
 function swapCount(t,id,v){
   if(isReadOnly) return;
@@ -5837,6 +5841,14 @@ function swapToggle(t,id){
   it.swap=!it.swap;it.swapQty=it.swap?'1':'';
   save();
   const w=document.getElementById('swap-pop-w');if(w){if(it.swap) w.innerHTML=swapHtml(t,it);else{swapPopClose();return}}
+  swapRefresh(t);
+}
+// 勾「可交換」後，依「持有張數」顯示 1…N 的按鈕直接點選要換幾張（預設 1）
+function swapPick(t,id,n){
+  if(isReadOnly) return;
+  const it=swapList(t).find(x=>x.id===id);if(!it) return;
+  it.swapQty=String(n);save();
+  const w=document.getElementById('swap-pop-w');if(w) w.innerHTML=swapHtml(t,it);
   swapRefresh(t);
 }
 function swapQty(t,id,v){
