@@ -4379,7 +4379,7 @@ function renderMusicalDetail(d){
           <span class="badge" style="background:${isPlay(d)?'#E3EFFB':'#EEEDFE'};color:${isPlay(d)?'#2C5E8C':'#3C3489'}"><i class="ti ${stageTypeIcon(d)}" style="font-size:11px;margin-right:3px"></i>${isPlay(d)?'話劇':'音樂劇'}</span>
           ${namuUrl?`<a href="${esc(namuUrl)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#3C3489;font-weight:600;text-decoration:none;background:#EEEDFE;padding:4px 10px;border-radius:20px"><i class="ti ti-external-link"></i> 나무위키${d.namu?'':' (搜尋)'}</a>`:''}
         </div>
-        ${musicalYearCounts(d).length?`<div style="margin-top:9px;font-size:13px;line-height:1.7"><div style="color:#8A8AA0;font-weight:600">看完年度</div>${musicalYearCounts(d).map(x=>`<div style="white-space:nowrap;font-weight:600">${x.year}年 <span style="color:#7C6FE0">看了 ${x.count} 次</span></div>`).join('')}</div>`:''}
+        ${musicalYearCounts(d).length?`<div style="margin-top:9px;font-size:13px;line-height:1.7"><div style="color:#8A8AA0;font-weight:600">看完年度</div><div style="display:flex;flex-wrap:wrap;align-items:flex-start">${(()=>{const ys=musicalYearCounts(d).reverse(),cols=[];for(let i=0;i<ys.length;i+=4) cols.push(ys.slice(i,i+4).reverse());return cols.map((c,ci)=>`<div style="display:grid;grid-template-columns:auto auto;column-gap:4px;white-space:nowrap;font-weight:600;${ci?'border-left:1px solid #DCDCEA;margin-left:12px;padding-left:12px':''}">${c.map(x=>`<span>${x.year}年：</span><span style="color:#7C6FE0;text-align:right">${x.count} 次</span>`).join('')}</div>`).join('')})()}</div></div>`:''}
       </div>
     </div>
     <div id="musical-top-tabs">${renderTopLevelTabBar(d)}</div>
