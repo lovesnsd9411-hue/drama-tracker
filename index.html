@@ -3232,6 +3232,10 @@ function onTypeChange(){
   if(!t){vs.style.display='none';aFilter={type:'',val:''};render();return}
   vs.style.display='';
   if(t==='status') vs.innerHTML='<option value="done">看完</option>'+((mainCategory==='drama'&&dramaTypeFilter==='movie')?'':'<option value="ongoing">觀看中</option>')+'<option value="dropped">棄劇</option>';
+  else if(t==='year'&&mainCategory==='musical'){   // 音樂劇／話劇：「看完年度」= 場次（票券）日期的年份
+    const ys=new Set();db.filter(d=>d.category==='musical').forEach(d=>(d.viewing_history||[]).forEach(h=>{if(countsTowardWorks(h)){const y=(h.date||'').slice(0,4);if(/^\d{4}$/.test(y)) ys.add(y)}}));
+    vs.innerHTML=[...ys].sort((a,b)=>b-a).map(y=>`<option value="${y}">${y}年</option>`).join('');
+  }
   else if(t==='year') vs.innerHTML=uniq('yearDone').sort((a,b)=>b-a).map(y=>`<option value="${y}">${y}年看完</option>`).join('');
   else if(t==='genre') vs.innerHTML=uniqGenres().map(g=>`<option value="${g}">${g}</option>`).join('');
   else if(t==='country') vs.innerHTML=uniq('country').map(c=>`<option value="${c}">${c}</option>`).join('');
@@ -3242,7 +3246,7 @@ function onTypeChange(){
 }
 function onValChange(){
   const t=document.getElementById('ftype').value,v=document.getElementById('fval').value;
-  if(t==='sort'){aSort=v;aFilter={type:'',val:''}}else{aFilter={type:t,val:v}}
+  if(t==='sort'){aSort=v;aFilter={type:'',val:''}}else{aFilter={type:(t==='year'&&mainCategory==='musical')?'viewYear':t,val:v}}
   render();
 }
 function clearFilter(){aFilter={type:'',val:''};document.getElementById('ftype').value='';document.getElementById('fval').style.display='none';render()}
@@ -3770,7 +3774,9 @@ function musicalYearCounts(d){
   return Object.keys(m).sort((a,b)=>b-a).map(y=>({year:y,count:m[y]}));
 }
 function musicalCardStats(d){
-  const history=d.viewing_history||[];
+  let history=d.viewing_history||[];
+  // 篩選「看完年度」時，卡片左下角的場次／金額只算該年度
+  if(typeof aFilter!=='undefined'&&aFilter&&aFilter.type==='viewYear'&&aFilter.val) history=history.filter(h=>(h.date||'').startsWith(aFilter.val));
   const count=history.filter(countsTowardWorks).length;
   const spent=history.filter(countsTowardSpend).reduce((s,h)=>s+convertToTWD(h.amount,h.currency||'TWD'),0);
   return {count,spent};
@@ -4373,7 +4379,7 @@ function renderMusicalDetail(d){
           <span class="badge" style="background:${isPlay(d)?'#E3EFFB':'#EEEDFE'};color:${isPlay(d)?'#2C5E8C':'#3C3489'}"><i class="ti ${stageTypeIcon(d)}" style="font-size:11px;margin-right:3px"></i>${isPlay(d)?'話劇':'音樂劇'}</span>
           ${namuUrl?`<a href="${esc(namuUrl)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#3C3489;font-weight:600;text-decoration:none;background:#EEEDFE;padding:4px 10px;border-radius:20px"><i class="ti ti-external-link"></i> 나무위키${d.namu?'':' (搜尋)'}</a>`:''}
         </div>
-        ${musicalYearCounts(d).length?`<div style="margin-top:9px;font-size:13px;line-height:1.7"><span style="color:#8A8AA0;font-weight:600;margin-right:6px">看完年度</span>${musicalYearCounts(d).map(x=>`<span style="white-space:nowrap;font-weight:600">${x.year}年 <span style="color:#7C6FE0">${x.count} 次</span></span>`).join('<span style="color:#ccc"> ・ </span>')}</div>`:''}
+        ${musicalYearCounts(d).length?`<div style="margin-top:9px;font-size:13px;line-height:1.7"><div style="color:#8A8AA0;font-weight:600">看完年度</div>${musicalYearCounts(d).map(x=>`<div style="white-space:nowrap;font-weight:600">${x.year}年 <span style="color:#7C6FE0">看了 ${x.count} 次</span></div>`).join('')}</div>`:''}
       </div>
     </div>
     <div id="musical-top-tabs">${renderTopLevelTabBar(d)}</div>
