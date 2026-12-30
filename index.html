@@ -7842,10 +7842,19 @@ function checkLabExports(){
     const el=document.createElement('div');
     el.id='lab-export-banner';el.dataset.id=d.id;el.dataset.t=d.labNote.updatedAt;
     el.style.cssText='position:fixed;left:12px;right:12px;bottom:14px;z-index:99990;background:#3C3489;color:#fff;border-radius:14px;padding:.7rem .85rem;display:flex;align-items:center;gap:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);font-size:13.5px;line-height:1.5;max-width:520px;margin:0 auto';
-    el.innerHTML=`<div style="flex:1;min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">《${esc(d.name||'')}》的圖片已匯出</div><div style="font-size:12px;opacity:.85">${fresh.length>1?'還有 '+(fresh.length-1)+' 部也有新匯出，':''}點「下載」存到這支手機</div></div><button type="button" id="lab-banner-dl" style="background:#fff;color:#3C3489;border:0;border-radius:10px;padding:.45rem .8rem;font-weight:600;font-family:inherit;cursor:pointer">下載</button><button type="button" id="lab-banner-x" style="background:none;border:0;color:#fff;font-size:20px;line-height:1;cursor:pointer;padding:0 .2rem" aria-label="略過">×</button>`;
+    el.innerHTML=`<div style="flex:1;min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">《${esc(d.name||'')}》的圖片已匯出</div><div style="font-size:12px;opacity:.85">${fresh.length>1?'還有 '+(fresh.length-1)+' 部也有新匯出，':''}點「下載」會一併複製心得文</div></div>${(d.note||'').trim()?'<button type="button" id="lab-banner-cp" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:10px;padding:.45rem .7rem;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap">複製心得</button>':''}<button type="button" id="lab-banner-dl" style="background:#fff;color:#3C3489;border:0;border-radius:10px;padding:.45rem .8rem;font-weight:600;font-family:inherit;cursor:pointer">下載</button><button type="button" id="lab-banner-x" style="background:none;border:0;color:#fff;font-size:20px;line-height:1;cursor:pointer;padding:0 .2rem" aria-label="略過">×</button>`;
     document.body.appendChild(el);
     document.getElementById('lab-banner-x').onclick=()=>{labExportSeen(d.id,d.labNote.updatedAt);el.remove();checkLabExports()};
+    const cp=document.getElementById('lab-banner-cp');
+    let copied=false;
+    const doCopy=async()=>{   // 要在點擊當下就複製，瀏覽器才允許
+      const t=notePostText(d);let ok=false;
+      try{await navigator.clipboard.writeText(t);ok=true}catch(e){try{const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(ta);ta.focus();ta.select();ok=document.execCommand('copy');ta.remove()}catch(e2){}}
+      return ok;
+    };
+    if(cp) cp.onclick=async()=>{const ok=await doCopy();copied=ok;cp.textContent=ok?'✓ 已複製':'複製失敗'};
     document.getElementById('lab-banner-dl').onclick=async()=>{
+      if(cp&&!copied){try{await doCopy()}catch(e){}}
       labExportSeen(d.id,d.labNote.updatedAt);el.remove();
       try{await openShareCard(d.id);if(sharePages.length>1) saveAllSharePages()}catch(e){}
       checkLabExports();
