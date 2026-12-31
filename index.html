@@ -1809,25 +1809,25 @@ async function loadMusicalActors(){
   try{
     const {data,error}=await sb.from('musical_actors').select('id,name,profile_image,actor_type,namu').order('name',{ascending:true});
     if(error) throw error;
-    musicalActors=data||[];
+    musicalActors=(data||[]).map(a=>({...a,name:canonActorName(a.name)}));
     return;
   }catch(e){ console.error('Failed to load musical_actors with namu, retrying without it',e); }
   try{
     const {data,error}=await sb.from('musical_actors').select('id,name,profile_image,actor_type').order('name',{ascending:true});
     if(error) throw error;
-    musicalActors=data||[];
+    musicalActors=(data||[]).map(a=>({...a,name:canonActorName(a.name)}));
     return;
   }catch(e){ console.error('Failed to load musical_actors with actor_type, retrying with just profile_image',e); }
   try{
     const {data,error}=await sb.from('musical_actors').select('id,name,profile_image').order('name',{ascending:true});
     if(error) throw error;
-    musicalActors=data||[];
+    musicalActors=(data||[]).map(a=>({...a,name:canonActorName(a.name)}));
     return;
   }catch(e){ console.error('Failed to load musical_actors with profile_image, retrying without it',e); }
   try{
     const {data,error}=await sb.from('musical_actors').select('id,name').order('name',{ascending:true});
     if(error) throw error;
-    musicalActors=data||[];
+    musicalActors=(data||[]).map(a=>({...a,name:canonActorName(a.name)}));
   }catch(e){
     console.error('Failed to load musical_actors',e);
     musicalActors=[];
@@ -1999,6 +1999,55 @@ function reconcileAllMusicals(){
 
 // 演員改名：把資料庫裡所有引用到舊姓名的卡司欄位（主要演員／候選名單／每場紀錄）都同步改成新姓名，
 // 確保改名後場次統計、聚合顯示都還能正確對應到同一個人，不會憑空冒出一個「0場」的新節點。
+// ── 同名演員分開：同一個名字其實是兩個人時，勾選「哪些作品屬於另一位」，只改那些作品裡的名字 ──
+function renameActorInWork(item,oldName,newName){
+  const rl=(list)=>(list||[]).map(c=>{
+    if(typeof c==='string') return canonActorName(c)===oldName?newName:c;
+    if(c&&canonActorName(c.name)===oldName) return {...c,name:newName};
+    return c;
+  });
+  if(item.actors) item.actors=rl(item.actors);
+  if(item.cameoActors) item.cameoActors=rl(item.cameoActors);
+  if(item.actors_all) item.actors_all=rl(item.actors_all);
+  (item.seasons||[]).forEach(se=>{if(se&&se.actors) se.actors=rl(se.actors)});
+  (item.viewing_history||[]).forEach(h=>{if(!h) return;if(h.viewed_actors) h.viewed_actors=rl(h.viewed_actors);if(h.cast) h.cast=rl(h.cast)});
+}
+function nextSameNameLabel(name){
+  const base=name.replace(/\(\d+\)$/,'').trim();
+  const taken=new Set([...allActorNames(),...musicalActors.map(a=>a.name)]);
+  for(let i=2;i<100;i++){const c=`${base}(${i})`;if(!taken.has(c)) return c}
+  return base+'(2)';
+}
+function openActorSplit(name){
+  if(isReadOnly||!name) return;
+  const works=getActorWorks(name);
+  let m=document.getElementById('actor-split-modal');
+  if(!m){m=document.createElement('div');m.className='modal-bg';m.id='actor-split-modal';m.style.zIndex=1600;document.body.appendChild(m)}
+  const newName=nextSameNameLabel(name);
+  m.innerHTML=`<div class="modal" style="width:min(520px,95vw)"><div class="modal-title">「${esc(name)}」其實是兩個人？</div>
+    <div style="font-size:13px;color:#555;line-height:1.6;margin-bottom:10px">勾選<b>屬於另一位</b>的作品，只有勾選的作品會改成新名字，沒勾的維持「${esc(name)}」。之後兩位就會各自有自己的作品、場次和統計。</div>
+    <div class="field"><label>另一位的名字</label><input type="text" id="split-new-name" value="${esc(newName)}" autocomplete="off"></div>
+    <div style="max-height:46vh;overflow:auto;border:1px solid #EEE;border-radius:10px">${works.length?works.map((w,i)=>`<label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid #F3F3F8;cursor:pointer"><input type="checkbox" class="split-w" value="${esc(String(w.id))}" style="width:18px;height:18px"><span style="flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(w.name||'')}</span><span style="font-size:11.5px;color:#8A8AA0;white-space:nowrap">${(w.category||'drama')==='musical'?(isPlay(w)?'話劇':'音樂劇'):(isMovie(w)?'電影':'電視劇')}${w.yearDone?' · '+esc(w.yearDone):''}</span></label>`).join(''):'<div style="padding:14px;color:#999">這個名字目前沒有任何作品</div>'}</div>
+    <div class="mfooter"><button class="icon-btn" onclick="closeModal('actor-split-modal')">取消</button><button class="btn-primary" onclick="applyActorSplit('${jsStr(name)}')">分開</button></div></div>`;
+  openModal('actor-split-modal');
+}
+async function applyActorSplit(name){
+  const nn=canonActorName((document.getElementById('split-new-name').value||'').trim());
+  if(!nn||nn===name){alert('請輸入另一位的名字（不能跟原本一樣）');return}
+  const ids=[...document.querySelectorAll('#actor-split-modal .split-w:checked')].map(x=>x.value);
+  if(!ids.length){alert('請至少勾選一部屬於另一位的作品');return}
+  const hasRec=musicalActors.find(a=>a.name===nn);
+  ids.forEach(id=>{const w=db.find(x=>String(x.id)===id);if(w) renameActorInWork(w,name,nn)});
+  save();
+  if(!hasRec){
+    const orig=musicalActors.find(a=>a.name===name);
+    try{await createActorRecord(nn,null,orig&&orig.actor_type||null,null)}catch(e){}
+  }
+  closeModal('actor-split-modal');
+  try{renderActorsGrid()}catch(e){}
+  try{renderActorPage(name)}catch(e){}
+  try{renderAll&&renderAll()}catch(e){}
+}
 function renameActorEverywhere(oldName,newName){
   if(oldName===newName) return;
   const renameList=(list)=>(list||[]).map(c=>{
@@ -3386,8 +3435,13 @@ function renderChips(){
 
 // 把「演員欄位」正規化成純姓名字串陣列：相容舊版純字串陣列（一般劇集）
 // 與新版 {role,name} 物件陣列（音樂劇），呼叫端不用再各自判斷格式。
+// 同名編號統一成「姓名(數字)」：全形括號、括號前多一個空格、括號裡有空格，都當成同一個寫法，
+// 避免「이종석 (2)」「이종석（2）」被當成另一個人，或被當成原本那位。
+function canonActorName(n){
+  return String(n||'').replace(/\s*[（(]\s*(\d+)\s*[）)]\s*$/,'($1)');
+}
 function castNames(list){
-  return (list||[]).map(c=>(typeof c==='string')?c:(c&&c.name)).filter(Boolean);
+  return (list||[]).map(c=>(typeof c==='string')?c:(c&&c.name)).filter(Boolean).map(canonActorName);
 }
 
 // 多刷紀錄排序：日期新→舊排在前面；同一天有午場／晚場兩筆的話，跟整體「新→舊」方向一致，
@@ -9163,6 +9217,7 @@ function renderActorPage(name){
       // 編輯功能對每個人都開放，就算還沒有正式紀錄（只出現在電視劇資料裡的「虛擬演員」）也能編輯，
       // 存檔時會自動幫他建立正式紀錄；刪除則只對已經有正式紀錄的人開放，虛擬演員沒有紀錄可以刪。
       const editId=actorRecord?actorRecord.id:('virtual:'+name);
+      html+=`<button class="icon-btn" onclick="openActorSplit('${jsStr(name)}')" style="font-size:12px;padding:4px 10px" title="同名的兩個人分開"><i class="ti ti-users-minus"></i> 同名分開</button>`;
       html+=`<button class="icon-btn edit-btn" data-action="edit" style="font-size:12px;padding:4px 10px" data-id="${esc(editId)}" data-name="${esc(name)}"><i class="ti ti-pencil"></i> 編輯</button>`;
       if(actorRecord){
         html+=`<button class="icon-btn delete-btn" data-action="delete" style="font-size:12px;padding:4px 10px;color:#B91C1C;border-color:#F5C6C6" data-id="${esc(actorRecord.id)}" data-name="${esc(actorRecord.name)}"><i class="ti ti-trash"></i> 刪除</button>`;
@@ -9714,7 +9769,7 @@ function isMessyActorName(name){
 // 否則試著去掉尾端的括號／方括號標記（例如「박준휘[3]」→「박준휘」）再檢查一次；
 // 如果清完還是不合法（代表本來就是殘破資料，救不回來），回傳空字串，呼叫端會濾掉、不留垃圾節點。
 function cleanActorName(raw){
-  const s=String(raw||'').trim();
+  const s=canonActorName(String(raw||'').trim());
   if(isValidActorName(s)) return s;
   const stripped=s.replace(/[\[\(（【][^\]\)）】]*[\]\)）】]\s*$/,'').trim();
   if(isValidActorName(stripped)) return stripped;
