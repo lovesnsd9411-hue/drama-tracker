@@ -70,6 +70,7 @@ input,select,textarea,button{font-family:inherit}
 /* ── 年度儀表板：可切換年度，電視劇／音樂劇／話劇／本年度花費最多四欄（沒有話劇紀錄的年度自動變回三欄），
       歷史累計固定顯示在右上角。淺紫底跟音樂劇本來的紫色系一致，圖示直接用飽和分類色，不加圓圈襯底。 ── */
 .annual-dashboard{padding:1.1rem 1rem;background:linear-gradient(135deg,#F8F6FE,#F1EDFC);border:1px solid #E5DCF8;border-radius:16px;margin-bottom:1.4rem;box-shadow:0 3px 14px rgba(124,111,224,.1)}
+.ydash-recap-btn{border:1px solid #CFCFE0;background:#fff;color:#3C3489;border-radius:10px;padding:5px 12px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .ydash-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:8px}
 .ydash-yr-select-wrap{position:relative}
 .ydash-yr-select{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;color:#7C6FE0;background:#fff;border:1px solid #E5DCF8;border-radius:20px;padding:6px 14px;cursor:pointer;font-family:inherit}
@@ -3925,6 +3926,86 @@ function computeAllTimeSpent(){
   return total;
 }
 
+// ── 年度總結：看最多次的作品／演員、最愛的電視劇等；音樂劇（含話劇）跟電視劇分開統計 ──
+function computeYearRecap(year){
+  const Y=String(year);
+  const top=(m,n)=>[...m.entries()].sort((a,b)=>b[1]-a[1]||String(a[0]).localeCompare(String(b[0]),'zh-Hant')).slice(0,n);
+  const inc=(m,k,v=1)=>{if(k) m.set(k,(m.get(k)||0)+v)};
+  // 音樂劇／話劇
+  const works=[],actors=new Map(),months=new Map();
+  let shows=0,spent=0;
+  db.forEach(d=>{
+    if((d.category||'drama')!=='musical') return;
+    const hs=(d.viewing_history||[]).filter(h=>countsTowardWorks(h)&&(h.date||'').startsWith(Y));
+    if(!hs.length) return;
+    works.push({d,count:hs.length});
+    shows+=hs.length;
+    hs.forEach(h=>{
+      if(countsTowardSpend(h)) spent+=convertToTWD(h.amount,h.currency||'TWD');
+      inc(months,parseInt((h.date||'').slice(5,7),10)||0);
+      if(countsTowardActorAppearance(h)){
+        const raw=(h.viewed_actors&&h.viewed_actors.length)?h.viewed_actors:h.cast;
+        const seen=new Set();
+        castNames(raw).forEach(n=>{if(!seen.has(n)){seen.add(n);inc(actors,n)}});
+      }
+    });
+  });
+  works.sort((a,b)=>b.count-a.count||String(a.d.name).localeCompare(String(b.d.name),'zh-Hant'));
+  months.delete(0);
+  // 電視劇（電影不算）
+  const tv=db.filter(d=>(d.category||'drama')!=='musical'&&!isMovie(d)&&d.yearDone===Y);
+  const rated=tv.filter(d=>parseFloat(d.rating)>0);
+  const avg=rated.length?rated.reduce((a,d)=>a+parseFloat(d.rating),0)/rated.length:0;
+  const fav=rated.slice().sort((a,b)=>parseFloat(b.rating)-parseFloat(a.rating)||(b.favorite?1:0)-(a.favorite?1:0)).slice(0,5);
+  const tvActors=new Map(),genres=new Map(),platforms=new Map();
+  tv.forEach(d=>{
+    new Set(castNames(d.actors)).forEach(n=>inc(tvActors,n));
+    (d.genres&&d.genres.length?d.genres:(d.genre?d.genre.split(',').map(g=>g.trim()):[])).forEach(g=>inc(genres,g));
+    inc(platforms,d.platform);
+  });
+  return {year:Y,shows,spent,works,workCount:works.length,actors:top(actors,8),busiest:top(months,1)[0]||null,
+    tv:{count:tv.length,avg,fav,actors:top(tvActors,8),genres:top(genres,3),platforms:top(platforms,3),dropped:db.filter(d=>(d.category||'drama')!=='musical'&&d.status==='dropped'&&d.yearDone===Y).length}};
+}
+function recapPoster(d){
+  const u=(typeof posterSrc==='function')?posterSrc(d):'';
+  return u?`<img src="${esc(u)}" loading="lazy" style="width:44px;height:64px;object-fit:cover;border-radius:6px;flex-shrink:0;background:#EEEDFE">`:`<span style="width:44px;height:64px;border-radius:6px;flex-shrink:0;background:#EEEDFE;display:inline-block"></span>`;
+}
+function recapRank(rows,unit,max){   // rows: [{label,n,img?}]
+  const mx=Math.max(1,...rows.map(r=>r.n));
+  return rows.map((r,i)=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0">
+    <span style="width:20px;text-align:center;font-weight:800;color:${i===0?'#D97706':'#A8A8BC'}">${i+1}</span>${r.img||''}
+    <div style="flex:1;min-width:0"><div style="font-weight:700;color:#1A1A2E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.label}</div>
+    <div style="height:6px;border-radius:3px;background:#EEEDFE;margin-top:5px"><div style="height:6px;border-radius:3px;background:#7C6FE0;width:${Math.round(r.n/mx*100)}%"></div></div></div>
+    <span style="font-weight:700;color:#3C3489;white-space:nowrap">${r.txt||r.n+' '+unit}</span></div>`).join('');
+}
+function openYearRecap(year){
+  const y=year||dashboardYear||NY;
+  const r=computeYearRecap(y);
+  let m=document.getElementById('recap-modal');
+  if(!m){m=document.createElement('div');m.className='modal-bg';m.id='recap-modal';m.addEventListener('click',e=>{if(e.target===m) closeModal('recap-modal')});document.body.appendChild(m)}
+  const sec=(t,c)=>`<div style="font-size:13px;font-weight:700;color:#8A8AA0;margin:16px 0 4px">${t}</div>${c}`;
+  const stat=(n,l)=>`<div style="flex:1;text-align:center;padding:10px 4px;background:#F6F5FF;border-radius:12px"><div style="font-size:22px;font-weight:800;color:#3C3489">${n}</div><div style="font-size:12px;color:#6B6B80">${l}</div></div>`;
+  const money=isGuestMode?'$ *****':'NT$'+Math.round(r.spent).toLocaleString();
+  const empty='<div style="color:#A8A8BC;font-size:13px;padding:8px 0">這一年還沒有紀錄</div>';
+  const stage=r.shows?`
+    <div style="display:flex;gap:8px">${stat(r.shows,'場')}${stat(r.workCount,'部作品')}${stat(money,'花費')}</div>
+    ${sec('看最多次的作品',recapRank(r.works.slice(0,5).map(w=>({label:esc(w.d.name),n:w.count,img:recapPoster(w.d)})),'次'))}
+    ${r.actors.length?sec('看最多次的演員',recapRank(r.actors.map(([n,c])=>({label:esc(n),n:c})),'次')):''}
+    ${r.busiest?`<div style="margin-top:12px;font-size:13px;color:#4A4A5E">最常進劇院的月份：<b style="color:#3C3489">${r.busiest[0]} 月</b>（${r.busiest[1]} 場）</div>`:''}`:empty;
+  const t=r.tv;
+  const tvh=t.count?`
+    <div style="display:flex;gap:8px">${stat(t.count,'部看完')}${stat(t.avg?t.avg.toFixed(2):'—','平均評分')}${stat(t.dropped,'部棄劇')}</div>
+    ${t.fav.length?sec('最喜歡的電視劇',recapRank(t.fav.map(d=>({label:esc(d.name),n:parseFloat(d.rating),txt:'⭐ '+parseFloat(d.rating).toFixed(1),img:recapPoster(d)})),'')):''}
+    ${t.actors.length&&t.actors[0][1]>=1?sec('最常出現的演員（看完的劇數）',recapRank(t.actors.slice(0,5).map(([n,c])=>({label:esc(n),n:c})),'部')):''}
+    ${t.genres.length?`<div style="margin-top:12px;font-size:13px;color:#4A4A5E">最常看的類型：${t.genres.map(([g,c])=>`<b style="color:#3C3489">${esc(g)}</b>（${c}）`).join('、')}</div>`:''}
+    ${t.platforms.length?`<div style="margin-top:6px;font-size:13px;color:#4A4A5E">最常用的平台：${t.platforms.map(([g,c])=>`<b style="color:#3C3489">${esc(g)}</b>（${c}）`).join('、')}</div>`:''}`:empty;
+  m.innerHTML=`<div class="modal"><div style="display:flex;align-items:center;justify-content:space-between"><div style="font-size:20px;font-weight:800;color:#1A1A2E">🎉 ${y} 年度總結</div></div>
+    <div style="font-size:15px;font-weight:800;color:#7C6FE0;margin-top:14px"><i class="ti ti-music"></i> 音樂劇・話劇</div>${stage}
+    <div style="border-top:1px solid #EEEDF5;margin:18px 0 0"></div>
+    <div style="font-size:15px;font-weight:800;color:#2C5E8C;margin-top:14px"><i class="ti ti-device-tv"></i> 電視劇</div>${tvh}
+    <div class="mfooter"><button class="icon-btn" onclick="closeModal('recap-modal')">關閉</button></div></div>`;
+  openModal('recap-modal');
+}
 function renderAnnualDashboard(){
   const el=document.getElementById('annual-dashboard');
   if(!el) return;
@@ -3952,6 +4033,7 @@ function renderAnnualDashboard(){
           ${years.map(y=>`<button class="${y===dashboardYear?'on':''}" onclick="setDashboardYear(${y})">${y} 年</button>`).join('')}
         </div>
       </div>
+      <button type="button" class="ydash-recap-btn" onclick="openYearRecap()"><i class="ti ti-confetti"></i> 年度總結</button>
       <div class="ydash-alltime"><i class="ti ti-history"></i> 歷史累計 ${allTimeHtml}</div>
     </div>
     <div class="ydash-stats${hasPlay?' ydash-cols-4':''}">
