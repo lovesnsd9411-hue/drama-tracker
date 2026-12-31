@@ -2141,12 +2141,44 @@ async function submitActorEdit(){
   }
 }
 
+// 大張照片直接縮到小圓圈，瀏覽器是一次大幅縮小，會產生鋸齒、細節（像眼睛）變成色塊看起來糊。
+// 這裡改成先「逐步對半縮小」到顯示尺寸的 2 倍左右再顯示，縮圖會平滑清楚很多。
+// 對方網站不允許跨網域讀取圖片（CORS）時就維持原圖，不影響顯示。
+const _sharpCache={};
+function avatarSharpen(img){
+  try{
+    if(!img||img.dataset.sh) return;
+    img.dataset.sh='1';
+    const src=img.currentSrc||img.src;if(!src||src.startsWith('blob:')||src.startsWith('data:')) return;
+    const target=Math.round((img.clientWidth||96)*Math.min(2,window.devicePixelRatio||1)*2);
+    if(img.naturalWidth<=target*1.5) return;
+    if(_sharpCache[src]){img.src=_sharpCache[src];return}
+    const im=new Image();im.crossOrigin='anonymous';
+    im.onload=()=>{
+      try{
+        const sc=Math.min(im.naturalWidth,im.naturalHeight)/target;
+        let w=im.naturalWidth,h=im.naturalHeight,cur=im;
+        const tw=Math.round(im.naturalWidth/sc),th=Math.round(im.naturalHeight/sc);
+        while(w/2>tw){
+          const c=document.createElement('canvas');c.width=Math.round(w/2);c.height=Math.round(h/2);
+          const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(cur,0,0,c.width,c.height);
+          cur=c;w=c.width;h=c.height;
+        }
+        const c=document.createElement('canvas');c.width=tw;c.height=th;
+        const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(cur,0,0,tw,th);
+        c.toBlob(b=>{if(!b) return;const u=URL.createObjectURL(b);_sharpCache[src]=u;img.src=u},'image/jpeg',0.92);
+      }catch(e){}
+    };
+    im.onerror=()=>{};
+    im.src=src;
+  }catch(e){}
+}
 // 依姓名找出照片／預設頭像（首字圓形圖示）的 HTML；圖片載入失敗時自動退回預設頭像，避免版面破碎
 function actorAvatarHtml(actor,sizeClass){
   const initial=esc((actor && actor.name ? actor.name.trim().charAt(0) : '?'));
   if(actor && actor.profile_image){
     return `<img src="${esc(actor.profile_image)}" class="${sizeClass}" alt="${esc(actor.name||'')}"
-      onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+      onload="avatarSharpen(this)" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
       <div class="${sizeClass} actor-avatar-fallback" style="display:none">${initial}</div>`;
   }
   return `<div class="${sizeClass} actor-avatar-fallback">${initial}</div>`;
