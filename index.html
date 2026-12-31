@@ -3957,14 +3957,14 @@ function computeYearRecap(year){
   const rated=tv.filter(d=>parseFloat(d.rating)>0);
   const avg=rated.length?rated.reduce((a,d)=>a+parseFloat(d.rating),0)/rated.length:0;
   const fav=rated.slice().sort((a,b)=>parseFloat(b.rating)-parseFloat(a.rating)||(b.favorite?1:0)-(a.favorite?1:0)).slice(0,5);
-  const tvActors=new Map(),genres=new Map(),platforms=new Map();
+  const tvActors=new Map(),tvActorWorks=new Map(),genres=new Map(),platforms=new Map();
   tv.forEach(d=>{
-    new Set(castNames(d.actors)).forEach(n=>inc(tvActors,n));
+    new Set(castNames(d.actors)).forEach(n=>{inc(tvActors,n);if(!tvActorWorks.has(n)) tvActorWorks.set(n,[]);tvActorWorks.get(n).push(d.name)});
     (d.genres&&d.genres.length?d.genres:(d.genre?d.genre.split(',').map(g=>g.trim()):[])).forEach(g=>inc(genres,g));
     inc(platforms,d.platform);
   });
   return {year:Y,shows,spent,works,workCount:works.length,actors:top(actors,8),busiest:top(months,1)[0]||null,
-    tv:{count:tv.length,avg,fav,actors:top(tvActors,8),genres:top(genres,3),platforms:top(platforms,3),dropped:db.filter(d=>(d.category||'drama')!=='musical'&&d.status==='dropped'&&d.yearDone===Y).length}};
+    tv:{count:tv.length,avg,fav,actors:top(tvActors,8),actorWorks:tvActorWorks,genres:top(genres,3),platforms:top(platforms,3),dropped:db.filter(d=>(d.category||'drama')!=='musical'&&d.status==='dropped'&&d.yearDone===Y).length}};
 }
 // 年度回顧卡片：每個項目一張漸層卡片；作品點下去開該作品卡片，演員點下去開演員資料庫的演員卡
 function recapGoWork(id){openDetail(id)}
@@ -3985,7 +3985,7 @@ function recapList(rows){
   }).join('');
 }
 function recapCard(bg,title,inner,extra){
-  return `<div style="background:${bg};color:#fff;border-radius:22px;padding:18px 16px 14px;margin-top:14px;${extra||''}"><div style="font-size:13px;font-weight:700;letter-spacing:.06em;opacity:.85">${title}</div>${inner}</div>`;
+  return `<div style="background:${bg};color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.14);border-radius:22px;padding:18px 16px 14px;margin-top:14px;${extra||''}"><div style="font-size:13px;font-weight:700;letter-spacing:.06em;opacity:.85">${title}</div>${inner}</div>`;
 }
 function recapBig(items){   // 大數字 hero
   return `<div style="display:flex;gap:6px;margin-top:10px">${items.map(([n,l])=>`<div style="flex:1;text-align:center"><div style="font-size:${String(n).length>6?22:30}px;font-weight:800;line-height:1.2">${n}</div><div style="font-size:12px;opacity:.85;margin-top:2px">${l}</div></div>`).join('')}</div>`;
@@ -3998,10 +3998,10 @@ function openYearRecap(year){
   const money=isGuestMode?'$ *****':'NT$'+Math.round(r.spent).toLocaleString();
   const chip=(t)=>`<span style="display:inline-block;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 12px;margin:8px 6px 0 0;font-size:13.5px;font-weight:700">${t}</span>`;
   const none=(bg,t)=>recapCard(bg,t,'<div style="margin-top:10px;opacity:.85;font-size:14px">這一年還沒有紀錄</div>');
-  const G_PURPLE='linear-gradient(135deg,#5B4BC4,#8E7BF0)',G_PINK='linear-gradient(135deg,#C0407A,#F0839E)',G_TEAL='linear-gradient(135deg,#127C8A,#3FC1B0)',G_AMBER='linear-gradient(135deg,#C2630E,#F2A93B)',G_BLUE='linear-gradient(135deg,#2A5BA8,#5A9BE8)',G_NAVY='linear-gradient(135deg,#1F2C5C,#4A5BB8)';
+  const G_PURPLE='linear-gradient(135deg,#756C89,#968DAA)',G_PINK='linear-gradient(135deg,#A97B84,#C29AA1)',G_TEAL='linear-gradient(135deg,#6F8C84,#90ABA2)',G_AMBER='linear-gradient(135deg,#B08F6C,#C9AD8A)',G_BLUE='linear-gradient(135deg,#6B86A0,#8CA4BA)',G_NAVY='linear-gradient(135deg,#5E6885,#7E88A3)';
   let cards='';
   // ── 音樂劇・話劇
-  cards+=`<div style="font-size:15px;font-weight:800;color:#5B4BC4;margin-top:16px"><i class="ti ti-music"></i> 音樂劇・話劇</div>`;
+  cards+=`<div style="font-size:15px;font-weight:800;color:#756C89;margin-top:16px"><i class="ti ti-music"></i> 音樂劇・話劇</div>`;
   if(r.shows){
     cards+=recapCard(G_PURPLE,`${y} 年，你進劇院看了`,recapBig([[r.shows,'場'],[r.workCount,'部作品'],[money,'花費']]));
     const w=r.works.slice(0,5);
@@ -4011,11 +4011,11 @@ function openYearRecap(year){
   } else cards+=none(G_PURPLE,'音樂劇・話劇');
   // ── 電視劇
   const t=r.tv;
-  cards+=`<div style="font-size:15px;font-weight:800;color:#2A5BA8;margin-top:24px"><i class="ti ti-device-tv"></i> 電視劇</div>`;
+  cards+=`<div style="font-size:15px;font-weight:800;color:#6B86A0;margin-top:24px"><i class="ti ti-device-tv"></i> 電視劇</div>`;
   if(t.count){
     cards+=recapCard(G_BLUE,`${y} 年，你看完了`,recapBig([[t.count,'部'],[t.avg?t.avg.toFixed(2):'—','平均評分'],[t.dropped,'部棄劇']]));
     if(t.fav.length) cards+=recapCard(G_AMBER,'年度最喜歡的電視劇',recapList(t.fav.map(d=>({label:esc(d.name),txt:'⭐ '+parseFloat(d.rating).toFixed(1),img:recapPoster(d),go:`recapGoWork('${jsStr(d.id)}')`}))));
-    if(t.actors.length) cards+=recapCard(G_NAVY,'最常出現在你看的劇裡的演員',recapList(t.actors.slice(0,5).map(([n,c])=>({label:esc(n),txt:c+' 部',go:`recapGoActor('${jsStr(n)}')`}))));
+    if(t.actors.length) cards+=recapCard(G_NAVY,'最常出現在你看的劇裡的演員',recapList(t.actors.slice(0,5).map(([n,c])=>({label:esc(n)+`<span style="display:block;font-size:12px;font-weight:500;opacity:.9;white-space:normal;line-height:1.4">（${(t.actorWorks.get(n)||[]).map(esc).join('、')}）</span>`,txt:c+' 部',go:`recapGoActor('${jsStr(n)}')`}))));
     if(t.genres.length||t.platforms.length) cards+=recapCard(G_TEAL,'你的口味',`${t.genres.length?`<div style="margin-top:6px;font-size:12.5px;opacity:.85">最常看的類型</div>${t.genres.map(([g,c])=>chip(esc(g)+' · '+c)).join('')}`:''}${t.platforms.length?`<div style="margin-top:12px;font-size:12.5px;opacity:.85">最常用的平台</div>${t.platforms.map(([g,c])=>chip(esc(g)+' · '+c)).join('')}`:''}`);
   } else cards+=none(G_BLUE,'電視劇');
   m.innerHTML=`<div class="modal" style="background:#F6F5FB"><div style="text-align:center;margin-bottom:4px"><div style="font-size:12px;font-weight:700;letter-spacing:.2em;color:#8A8AA0">YEAR IN REVIEW</div><div style="font-size:26px;font-weight:800;color:#1A1A2E">🎉 ${y} 年度回顧</div></div>${cards}
