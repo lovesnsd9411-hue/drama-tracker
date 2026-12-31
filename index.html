@@ -1803,6 +1803,10 @@ async function loadFromCloud(){
 }
 
 async function loadMusicalActors(){
+  await loadMusicalActorsRaw();
+  try{await dedupeMusicalActors()}catch(e){console.error('dedupe actors failed',e)}
+}
+async function loadMusicalActorsRaw(){
   if(!sb)return;
   // 資料表可能還沒有 namu／actor_type／profile_image 欄位，逐層退回，這樣就算資料庫欄位還沒補齊，
   // App 也不會整個掛掉——只是那個欄位讀不到而已。
@@ -1903,9 +1907,32 @@ async function saveActor(id,updates){
 
 // 把一位「虛擬演員」（目前只出現在電視劇資料裡、還沒有正式紀錄的人）升級成正式的 musical_actors 節點，
 // 讓電視劇演員也能設定照片／類型（本來這個編輯功能只對有正式紀錄的音樂劇演員開放）。
+// 演員資料庫裡同一個名字出現兩筆（內容一樣）時自動合併：留資訊最完整的那筆，缺的欄位從另一筆補上，多的刪掉。
+// 同名但其實是不同人的，要用「姓名(標籤)」區分，名字不同就不會被合併。
+async function dedupeMusicalActors(){
+  if(!sb||isGuestMode||isReadOnly||!Array.isArray(musicalActors)) return;
+  const groups=new Map();
+  musicalActors.forEach(a=>{const k=canonActorName(String(a.name||'')).normalize('NFC').trim();if(!k) return;if(!groups.has(k)) groups.set(k,[]);groups.get(k).push(a)});
+  const score=a=>(a.profile_image?4:0)+(a.actor_type?2:0)+(a.namu?1:0);
+  for(const [k,list] of groups){
+    if(list.length<2) continue;
+    list.sort((a,b)=>score(b)-score(a)||String(a.id).localeCompare(String(b.id)));
+    const keep=list[0],rest=list.slice(1);
+    const upd={};
+    ['profile_image','actor_type','namu'].forEach(f=>{if(!keep[f]){const o=rest.find(r=>r[f]);if(o) upd[f]=o[f]}});
+    if(Object.keys(upd).length){try{await saveActor(keep.id,upd)}catch(e){}}
+    for(const r of rest){
+      if(String(r.id).startsWith('local-')){musicalActors=musicalActors.filter(a=>a!==r);continue}
+      const {error}=await sb.from('musical_actors').delete().eq('id',r.id);
+      if(!error) musicalActors=musicalActors.filter(a=>String(a.id)!==String(r.id));
+    }
+  }
+}
 async function createActorRecord(name,profile_image,actor_type,namu){
   name=name.trim();
   if(!name) return null;
+  const exist=musicalActors.find(a=>canonActorName(a.name)===canonActorName(name));
+  if(exist) return exist;   // 已經有同名的紀錄就不要再建一筆
   if(!sb){
     const local={id:'local-'+uid(),name,profile_image:profile_image||null,actor_type:actor_type||null,namu:namu||null};
     musicalActors.push(local);
