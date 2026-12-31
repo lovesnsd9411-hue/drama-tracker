@@ -3438,7 +3438,7 @@ function renderChips(){
 // 同名編號統一成「姓名(數字)」：全形括號、括號前多一個空格、括號裡有空格，都當成同一個寫法，
 // 避免「이종석 (2)」「이종석（2）」被當成另一個人，或被當成原本那位。
 function canonActorName(n){
-  return String(n||'').replace(/\s*[（(]\s*(\d+)\s*[）)]\s*$/,'($1)');
+  return String(n||'').replace(/\s*[（(]\s*([\p{L}\p{M}\d][\p{L}\p{M}\d\s]*?)\s*[）)]\s*$/u,'($1)');
 }
 function castNames(list){
   return (list||[]).map(c=>(typeof c==='string')?c:(c&&c.name)).filter(Boolean).map(canonActorName);
@@ -9753,13 +9753,13 @@ function openActorsListPage(){
 // 例如「이석준(99)」代表「第 99 號的이석준」，用來區分同名不同人，這個格式視為合法、不清理。
 // 除此之外的任何符號（方括號、冒號、逗號、豎線…）都視為格式異常；
 // 姓名本體長度小於 2（例如殘破的單一字母/注音）也視為異常，因為不可能是完整的人名。
-const VALID_NAME_RE=/^[\p{L}\p{M}\s]+(\(\d+\))?$/u;
+const VALID_NAME_RE=/^[\p{L}\p{M}\s]+(\([\p{L}\p{M}\d\s]+\))?$/u;   // 同名區分可以是編號「이종석(2)」，也可以是文字「이종석(뮤배)」
 function isValidActorName(name){
   if(typeof name!=='string') return false;
   const trimmed=name.trim();
   if(!trimmed) return false;
   if(!VALID_NAME_RE.test(trimmed)) return false;
-  const base=trimmed.replace(/\(\d+\)$/,'').trim();
+  const base=trimmed.replace(/\([^)]*\)$/,'').trim();
   return base.length>=2;
 }
 function isMessyActorName(name){
