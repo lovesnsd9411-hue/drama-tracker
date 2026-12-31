@@ -1518,10 +1518,11 @@ let ownedList=[];
 function takeOwned(arr,apply=true){
   if(!Array.isArray(arr)) return [];
   const rec=arr.find(x=>x&&x.id===OWNED_ID);
-  if(rec&&apply){ownedList=migrateOwned(Array.isArray(rec.items)?rec.items:[]);photoList=Array.isArray(rec.photos)?rec.photos.filter(x=>x&&x.url):[];bookList=Array.isArray(rec.books)?rec.books.filter(x=>x&&x.id):[];lastRev=Number(rec.rev)||0}
+  if(rec&&apply){ownedList=migrateOwned(Array.isArray(rec.items)?rec.items:[]);photoList=Array.isArray(rec.photos)?rec.photos.filter(x=>x&&x.url):[];bookList=Array.isArray(rec.books)?rec.books.filter(x=>x&&x.id):[];actorPos=(rec.actorPos&&typeof rec.actorPos==='object')?rec.actorPos:{};lastRev=Number(rec.rev)||0}
   return arr.filter(x=>!(x&&x.id===OWNED_ID));
 }
 var bookList=[];   // 書籍收藏（劇本書／節目冊／照片本），同樣放在收藏那筆特殊紀錄裡
+var actorPos={};   // 演員照片的裁切位置 {姓名:{x,y}}（百分比），也放在收藏那筆特殊紀錄裡跟著同步
 var photoList=[];   // 小卡圖鑑（跟 OST／DVD 收藏放在同一筆特殊紀錄裡一起存）
 var cloudKnownRev=0;   // 這台上次跟雲端對過的「雲端版本戳記」；送出前如果雲端的比這個新，代表別台裝置改過，不能直接蓋掉
 function blobRev(arr){const r=Array.isArray(arr)&&arr.find(x=>x&&x.id===OWNED_ID);return r?Number(r.rev)||0:0}
@@ -1532,7 +1533,7 @@ function mergeBlobs(cloud,local){
   (local||[]).forEach(x=>{if(x&&x.id!==OWNED_ID) byId.set(x.id,x)});
   const co=(cloud||[]).find(x=>x&&x.id===OWNED_ID)||{},lo=(local||[]).find(x=>x&&x.id===OWNED_ID)||{};
   const ml=(a,b)=>{const m=new Map();(a||[]).forEach(x=>x&&m.set(x.id,x));(b||[]).forEach(x=>x&&m.set(x.id,x));return [...m.values()]};
-  return [...byId.values(),{...co,...lo,id:OWNED_ID,category:'collection',items:ml(co.items,lo.items),photos:ml(co.photos,lo.photos),books:ml(co.books,lo.books),rev:Math.max(Number(co.rev)||0,Number(lo.rev)||0)}];
+  return [...byId.values(),{...co,...lo,id:OWNED_ID,category:'collection',items:ml(co.items,lo.items),photos:ml(co.photos,lo.photos),books:ml(co.books,lo.books),actorPos:{...(co.actorPos||{}),...(lo.actorPos||{})},rev:Math.max(Number(co.rev)||0,Number(lo.rev)||0)}];
 }
 function stashLocal(raw){
   try{
@@ -1544,7 +1545,7 @@ function stashLocal(raw){
 }
 var lastRev=0;   // 這份資料最後一次存檔的時間戳記（藏在收藏那筆紀錄裡），用來判斷雲端是不是比這台新
 function dbForSave(){
-  return [...db,{id:OWNED_ID,category:'collection',items:ownedList,photos:photoList,books:bookList,rev:lastRev}];
+  return [...db,{id:OWNED_ID,category:'collection',items:ownedList,photos:photoList,books:bookList,actorPos,rev:lastRev}];
 }
 let db=[],editId=null,aFilter={type:'',val:''},aSort='rating-year',pFilter=null,viewMode='gallery';
 // 音樂劇月曆：目前顯示的年/月，預設今天所在的月份；格狀／列表二選一，不綁裝置寬度，
@@ -2047,6 +2048,7 @@ function editActor(id,fallbackName){
   setFieldVal('actor-edit-image',actor.profile_image||'');
   setFieldVal('actor-edit-type',actor.actor_type||'');
   setFieldVal('actor-edit-namu',actor.namu||'');
+  actorEditPos=null;
   const uploadStatus=document.getElementById('actor-edit-upload-status');
   if(uploadStatus) uploadStatus.textContent='';
   updateActorEditPreview();
@@ -2062,12 +2064,33 @@ function closeActorEditModal(){
 }
 
 // 即時預覽輸入的照片網址；載入失敗會顯示姓名首字的預設頭像，不會出現破圖
+var actorEditPos=null;   // 編輯視窗裡拖曳調整後、還沒存檔的照片位置
 function updateActorEditPreview(){
   const previewEl=document.getElementById('actor-edit-preview');
   if(!previewEl) return;
   const name=fieldVal('actor-edit-name').trim()||'?';
   const url=fieldVal('actor-edit-image').trim();
   previewEl.innerHTML=actorAvatarHtml({name,profile_image:url||null},'avatar-sm');
+  const pim=previewEl.querySelector('img');
+  if(pim){
+    if(actorEditPos) pim.style.objectPosition=actorEditPos.x+'% '+actorEditPos.y+'%';
+    pim.style.cursor='grab';pim.style.touchAction='none';pim.draggable=false;
+    pim.onpointerdown=ev=>{
+      ev.preventDefault();pim.setPointerCapture(ev.pointerId);
+      const cur=actorEditPos||actorPos[name]||{x:50,y:14};
+      const st={x:ev.clientX,y:ev.clientY,px:cur.x,py:cur.y};
+      const bw=pim.clientWidth,bh=pim.clientHeight,nw=pim.naturalWidth||bw,nh=pim.naturalHeight||bh;
+      const sc=Math.max(bw/nw,bh/nh),ox=nw*sc-bw,oy=nh*sc-bh;
+      pim.style.cursor='grabbing';
+      pim.onpointermove=e=>{
+        const nx=ox>1?Math.min(100,Math.max(0,st.px-(e.clientX-st.x)/ox*100)):st.px;
+        const ny=oy>1?Math.min(100,Math.max(0,st.py-(e.clientY-st.y)/oy*100)):st.py;
+        actorEditPos={x:Math.round(nx),y:Math.round(ny)};
+        pim.style.objectPosition=actorEditPos.x+'% '+actorEditPos.y+'%';
+      };
+      pim.onpointerup=pim.onpointercancel=()=>{pim.onpointermove=null;pim.style.cursor='grab'};
+    };
+  }
 }
 
 // 選好照片檔後上傳到 Supabase Storage，成功的話把回傳的網址填進「照片網址」欄位——
@@ -2100,6 +2123,12 @@ async function submitActorEdit(){
   const newProfileImage=fieldVal('actor-edit-image').trim();
   const newActorType=fieldVal('actor-edit-type').trim();
   const newNamu=fieldVal('actor-edit-namu').trim();
+  // 照片位置：改名的話位置一起搬到新名字底下
+  if(actorEditPos||(actorEditingOriginalName&&trimmedName!==actorEditingOriginalName&&actorPos[actorEditingOriginalName])){
+    const pos=actorEditPos||actorPos[actorEditingOriginalName];
+    if(trimmedName!==actorEditingOriginalName) delete actorPos[actorEditingOriginalName];
+    actorPos[trimmedName]=pos;save();
+  }
 
   if(!isVirtual){
     const actor=musicalActors.find(a=>String(a.id)===String(id));
@@ -2177,7 +2206,8 @@ function avatarSharpen(img){
 function actorAvatarHtml(actor,sizeClass){
   const initial=esc((actor && actor.name ? actor.name.trim().charAt(0) : '?'));
   if(actor && actor.profile_image){
-    return `<img src="${esc(actor.profile_image)}" class="${sizeClass}" alt="${esc(actor.name||'')}"
+    const ps=actorPos[actor.name];
+    return `<img src="${esc(actor.profile_image)}" class="${sizeClass}" alt="${esc(actor.name||'')}"${ps?` style="object-position:${+ps.x}% ${+ps.y}%"`:''}
       onload="avatarSharpen(this)" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
       <div class="${sizeClass} actor-avatar-fallback" style="display:none">${initial}</div>`;
   }
@@ -9974,6 +10004,7 @@ async function deleteMusicalActorRow(id){
     <div style="display:flex;align-items:center;gap:10px;margin:.5rem 0 1rem">
       <span style="font-size:12px;color:#999">預覽：</span>
       <div id="actor-edit-preview"></div>
+      <span style="font-size:12px;color:#999;line-height:1.5">用手指或滑鼠<b>拖曳照片</b>，調整圓圈要顯示的位置</span>
     </div>
     <div class="mfooter">
       <button class="icon-btn" onclick="closeActorEditModal()">取消</button>
